@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Ultimate EmuVR - Phase 1</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+html,body{margin:0;height:100%;background:#111;overflow:hidden;font-family:system-ui,sans-serif}
+#hud{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top,0px));color:#eee;background:#000a;padding:10px 14px;border-radius:8px;font-size:13px;max-width:290px;line-height:1.5}
+#vr{margin-top:8px;padding:10px 14px;font-size:15px;border:0;border-radius:6px;background:#e8a33d;color:#111;cursor:pointer;font-weight:600}
+#vr[disabled]{background:#555;color:#aaa;cursor:default}
+#lib{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top,0px));width:min(310px,46vw);max-height:75vh;overflow:auto;background:#000a;color:#eee;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.4}
+#lib button,#lib select,#lib input{font:inherit;margin:3px 3px 3px 0}#lib button{background:#e8a33d;border:0;border-radius:5px;padding:5px 9px;cursor:pointer;color:#111}
+#lib button[disabled]{background:#555;color:#aaa;cursor:default}#lib .note{color:#bbb;font-size:12px}
+#lib .g{border-top:1px solid #fff3;padding:6px 0}#lib .g small{color:#aaa;display:block}#lib .fav{background:none;color:#e8a33d;padding:0 4px;font-size:16px}
+#set{position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:min(310px,46vw);max-height:60vh;overflow:auto;background:#000a;color:#eee;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.5}
+#set button,#set select,#set input{font:inherit;margin:2px 3px 2px 0}#set button{background:#e8a33d;border:0;border-radius:5px;padding:4px 9px;cursor:pointer;color:#111}
+#set summary{cursor:pointer;font-weight:600;margin-top:6px}#set .note{color:#bbb;font-size:12px}#set .bar{height:6px;background:#444;border-radius:3px;margin:2px 0}#set .bar i{display:block;height:6px;background:#e8a33d;border-radius:3px}
+#err{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top,0px));max-width:80vw;background:#b00020;color:#fff;padding:6px 12px;border-radius:6px;font-size:13px;display:none;z-index:5}
+</style></head><body>
+<div id="err"></div>
+<div id="hud"><b>Ultimate EmuVR</b> &ndash; Phase 1: Bedroom<br>Desktop: drag mouse to look, WASD to walk. Click a console to plug its AV cable into the TV, click again for power, Shift-click unplugs it and puts it back. Click a cartridge to put it in the NES (click it again to take it out).<br>Quest: grip = grab, trigger on a console’s red button = power, right stick forward = teleport, left stick walks, right stick left/right turns, A/B = height, Y = settings menu (point with the right controller, press the trigger). While holding a controller, your sticks and buttons operate it instead.<br>Eye height (desktop): <input id="hs" type="range" min="1" max="2" step="0.05" value="1.6"> <span id="hv">1.60 m</span><br><button id="vr" disabled>Checking VR...</button><br><button id="vt" style="margin-top:6px;padding:6px 10px">Test VR only</button><div id="vt2" style="font-size:12px;color:#ffd27a"></div><div id="diag" style="font-size:11px;color:#bbb;margin-top:4px"></div></div>
+<div id="set"><b>Settings</b> <button id="sb">hide</button><div id="sc">
+<details open><summary>Sound</summary>Master <input id="vm" type="range" min="0" max="1" step="0.05"><br>Effects and TV hum <input id="vf" type="range" min="0" max="1" step="0.05"><div class="note">Volume for games run through EmulatorJS is set inside that emulator, not here.</div></details>
+<details><summary>TV</summary>Brightness <input id="tb" type="range" min="0.4" max="1.4" step="0.05"><br><label><input id="ts" type="checkbox"> Scanlines</label> <label><input id="tc" type="checkbox"> Curved glass</label></details>
+<details><summary>Controls</summary>Input <select id="si"><option value="all">Quest + gamepad</option><option value="quest">Quest only</option><option value="pad">Gamepad only</option></select>
+<div class="note">A Bluetooth gamepad connected to your computer or Quest plays the console that is powered on and next to the TV. Press a button on it once so the browser notices it.</div>
+Dead zone <input id="sd" type="range" min="0" max="0.5" step="0.01"><br>Sensitivity <input id="ss" type="range" min="0.5" max="1.5" step="0.05"><br>
+Remap <select id="rp"></select> <button id="rr">Reset this controller</button><div id="rm"></div>
+<div class="note">Choices are Quest button names: a,b = right A,B; x,y = left X,Y; l,r = triggers; zl,zr = grips; select,start = stick clicks; cu,cd,cl,cr = right stick. For sticks: ls = left stick, rs = right stick.</div></details>
+<details><summary>Room</summary>Wallpaper <select id="rw"><option value="0">Teal</option><option value="1">Brown</option><option value="2">Blue</option><option value="3">Plum</option></select><br>
+Carpet <select id="rc"><option value="0">Red</option><option value="1">Green</option><option value="2">Navy</option><option value="3">Grey</option></select><br>
+Lights <select id="rl"><option value="0">Day</option><option value="1">Evening</option><option value="2">Night</option></select><br>
+<button id="rs">Put everything back</button></details>
+<details><summary>Download from a web address</summary><div class="note">Only use addresses of games that are free to download: homebrew, public domain or open source. Many websites refuse downloads from other pages, and then it will fail.</div>
+<input id="du" placeholder="https://..." size="22"><br><input id="dn" placeholder="File name (optional)" size="22"><br><input id="dl" placeholder="Licence / source note" size="22"><br>
+<label><input id="dc" type="checkbox"> I confirm this file is legal to download and use</label><br><button id="dg">Download</button><div id="dlist"></div></details>
+</div></div>
+<div id="lib"><b>Game library</b> <button id="lt">hide</button><div id="lb">
+<div class="note">Your own game files only. Nothing is downloaded for you. Each game appears as a cartridge on the game shelf in the room (12 fit). Put it in its console, plug the yellow AV cable from the console’s back into the TV (grab a plug, let go of it at the port), then power it on. Game Boy and Game Boy Advance cartridges go into the handhelds on the side table: power one on with its red switch and play on its own screen. NES runs offline; the other systems load their emulator from the internet.</div>
+<input id="fi" type="file" multiple hidden><button id="imp">Import games...</button><br>
+<input id="q" placeholder="Search" size="12"><select id="cf"><option value="">All consoles</option></select>
+<select id="ev" title="NES emulator version"><option value="1.2.1">NES emulator 1.2.1</option><option value="2.1.0">NES emulator 2.1.0</option><option value="3.0.0">NES emulator 3.0.0</option></select><div id="st" class="note"></div><div id="gl"></div></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const HOME='https://claude.ai/artifact/FsH9fkfjUk6rMw6iGxvpPm';
+function addrProblem(){const pr=location.protocol;if(pr==='https:'||location.hostname==='localhost')return '';
+ if(pr==='about:'||pr==='blob:'||pr==='data:')return 'You are looking at a preview inside Claude, and VR cannot start here. Open this link in its own tab in the Quest Browser: ';
+ return 'VR cannot start from this address ('+pr+'). You opened the file from the headset storage. Put the file on a website that starts with https:// and open that instead.';}
+function reportErr(e){const m=(e&&e.message)?e.message:String(e);window.__err=m;const el=document.getElementById('err');
+ if(el){el.style.display='block';el.textContent='Error: '+m+' (please send this message to the author; tap to hide)';el.onclick=()=>{el.style.display='none';};}try{drawMenu();}catch(x){}}
+const seenErr={};function softErr(e){const m=(e&&e.message)||String(e);if(seenErr[m])return;seenErr[m]=1;reportErr(e);}
+addEventListener('error',ev=>{reportErr(ev.error||ev.message);});
+addEventListener('unhandledrejection',ev=>{reportErr(ev.reason);});
+const W=5,D=4,H=2.6; // room: x -2.5..2.5, z -2..2
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+document.body.appendChild(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x1a1420);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.05,30);
+const rig=new THREE.Group();rig.position.set(0,0,1.2);rig.add(camera);scene.add(rig);
+camera.position.y=1.6; // desktop eye height (VR uses real height)
+
+// ---------- helpers ----------
+function tex(w,h,draw,rx=1,ry=1){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=4;return t;}
+const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:0},o));
+// box placed by its BOTTOM-centre so nothing floats
+function box(w,h,d,m,x,y,z,parent=scene){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y+h/2,z);parent.add(b);return b;}
+function cyl(rt,rb,h,m,x,y,z,seg=16){const c=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),m);c.position.set(x,y+h/2,z);scene.add(c);return c;}
+
+// ---------- room shell ----------
+const wallT=tex(256,256,(g,w,h)=>{g.fillStyle='#3b6a78';g.fillRect(0,0,w,h);
+ for(let x=0;x<w;x+=32){g.fillStyle='#4a7d8c';g.fillRect(x,0,16,h);}
+ g.fillStyle='#e8d9a8';for(let y=16;y<h;y+=64)for(let x=8;x<w;x+=32){g.beginPath();g.arc(x,y,3,0,7);g.fill();}},5,2);
+const carpetT=tex(128,128,(g,w,h)=>{g.fillStyle='#6b3f3f';g.fillRect(0,0,w,h);
+ for(let i=0;i<2500;i++){g.fillStyle=`rgba(${60+Math.random()*60|0},30,30,.35)`;g.fillRect(Math.random()*w,Math.random()*h,2,2);}},6,5);
+function plane(w,h,m,x,y,z,rx,ry){const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);p.position.set(x,y,z);p.rotation.set(rx,ry,0);scene.add(p);return p;}
+const wallM=new THREE.MeshStandardMaterial({map:wallT,roughness:.9});
+plane(W,H,wallM,0,H/2,-D/2,0,0);            // back
+plane(W,H,wallM.clone(),0,H/2,D/2,0,Math.PI); // front
+const sideT=wallT.clone();sideT.needsUpdate=true;sideT.repeat.set(4,2);
+plane(D,H,new THREE.MeshStandardMaterial({map:sideT,roughness:.9}),-W/2,H/2,0,0,Math.PI/2);
+plane(D,H,new THREE.MeshStandardMaterial({map:sideT,roughness:.9}),W/2,H/2,0,0,-Math.PI/2);
+plane(W,D,new THREE.MeshStandardMaterial({map:carpetT,roughness:1}),0,0,0,-Math.PI/2,0);
+plane(W,D,mat(0xd9d2c0),0,H,0,Math.PI/2,0);
+// skirting boards
+const wood=mat(0x5a3a22),dark=mat(0x2a2a2e),cream=mat(0xe9e2cf);
+box(W,.1,.02,wood,0,0,-D/2+.01);box(W,.1,.02,wood,0,0,D/2-.01);
+box(.02,.1,D,wood,-W/2+.01,0,0);box(.02,.1,D,wood,W/2-.01,0,0);
+
+// ---------- lights (cheap: no shadows, for Quest) ----------
+scene.add(new THREE.HemisphereLight(0xffeedd,0x332233,.7));
+const lampL=new THREE.PointLight(0xffc880,.9,6,2);lampL.position.set(2.05,1.15,1.15);scene.add(lampL);
+const moon=new THREE.PointLight(0x6688ff,.5,5,2);moon.position.set(2.3,1.7,-.4);scene.add(moon);
+
+// ---------- bed (left wall) ----------
+box(1.1,.3,2.1,wood,-1.9,0,-.9);                     // frame
+box(1.0,.2,2.0,mat(0x2e4a8a),-1.9,.3,-.9);           // mattress
+box(.9,.1,.4,cream,-1.9,.5,-1.65);                   // pillow
+box(1.1,.9,.06,wood,-1.9,0,-1.97);                   // headboard
+// ---------- TV stand + CRT (back wall) ----------
+box(1.9,.5,.5,wood,0,0,-1.5);
+const crt=new THREE.Group();crt.position.set(0,.5,-1.5);scene.add(crt);
+function cbox(w,h,d,m,x,y,z){return box(w,h,d,m,x,y,z,crt);}
+cbox(.8,.62,.5,mat(0x3a3a3a),0,0,0);                 // front housing
+cbox(.55,.45,.22,mat(0x2c2c2c),0,.1,-.3);            // rear tube bulge (centred, sits on same base as housing)
+const sc=document.createElement('canvas');sc.width=128;sc.height=96;const sg=sc.getContext('2d');
+const scTex=new THREE.CanvasTexture(sc);
+const screen=new THREE.Mesh(new THREE.PlaneGeometry(.6,.45),new THREE.MeshBasicMaterial({map:scTex}));
+screen.position.set(0,.31,.256);crt.add(screen);    // 4:3 (0.6 x 0.45)
+box(.62,.47,.01,mat(0x111111),0,.075,.246,crt);     // bezel behind glass
+// ---------- console shelf (wall mounted, left of TV) ----------
+box(1.1,.04,.3,wood,-1.3,1.0,-1.84);box(1.1,.04,.3,wood,-1.3,1.5,-1.84);box(.06,.18,.06,dark,-1.7,1.32,-1.9);box(.06,.18,.06,dark,-.9,1.32,-1.9);box(.6,.04,.3,wood,.8,1.0,-1.84);box(.6,.04,.3,wood,.8,1.5,-1.84);box(.05,.18,.05,dark,.55,.82,-1.9);box(.05,.18,.05,dark,1.05,.82,-1.9);box(.05,.18,.05,dark,.55,1.32,-1.9);box(.05,.18,.05,dark,1.05,1.32,-1.9);
+box(.06,.18,.06,dark,-1.7,.82,-1.9);box(.06,.18,.06,dark,-.9,.82,-1.9);
+// ---------- bookshelf (back wall, right) ----------
+const bs=new THREE.Group();bs.position.set(1.7,0,-1.82);scene.add(bs);
+box(1,1.8,.04,wood,0,0,-.15,bs);box(.04,1.8,.34,wood,-.48,0,0,bs);box(.04,1.8,.34,wood,.48,0,0,bs);
+for(let i=0;i<=4;i++)box(.92,.03,.34,wood,0,i*.44,0,bs);
+const cols=[0xb33,0x38a,0x3a6,0xca3,0x84a,0xe73];
+for(let s=0;s<4;s++){let x=-.43;while(x<.4){const w=.03+Math.random()*.04,h=.22+Math.random()*.15;
+ box(w,h,.22,mat(cols[Math.random()*6|0]),x+w/2,s*.44+.03,0,bs);x+=w+.005;}}
+// ---------- desk (right wall) + old PC ----------
+box(.7,.04,1.5,wood,2.1,.73,.6);
+for(const dz of[-.1,1.3])for(const dx of[1.8,2.4])box(.04,.73,.04,dark,dx-.05*(dx>2?1:-1),0,dz);
+box(.4,.38,.42,cream,2.15,.77,.2);                    // tower
+box(.4,.34,.4,cream,2.1,.77,.85);                     // CRT monitor
+const mon=new THREE.Mesh(new THREE.PlaneGeometry(.26,.2),new THREE.MeshBasicMaterial({color:0x2a7a4a}));
+mon.position.set(1.895,1.0,.85);mon.rotation.y=-Math.PI/2;scene.add(mon);
+box(.16,.02,.4,cream,1.85,.77,.5);                    // keyboard
+// lamp on desk
+cyl(.07,.09,.04,dark,2.05,.77,1.2);cyl(.015,.015,.3,dark,2.05,.81,1.2);
+cyl(.07,.12,.12,mat(0xf0d080,{emissive:0x886622}),2.05,1.1,1.2);
+// ---------- chair ----------
+cyl(.03,.03,.4,dark,1.3,0,.7);box(.5,.08,.5,mat(0x8a1c1c),1.3,.4,.7);
+box(.06,.55,.45,mat(0x8a1c1c),1.52,.48,.7);
+for(let a=0;a<5;a++){const b=box(.3,.03,.04,dark,1.3+Math.cos(a*1.257)*.15,.02,.7+Math.sin(a*1.257)*.15);b.rotation.y=-a*1.257;}
+// ---------- window (right wall, above desk behind lamp) ----------
+box(.03,.9,1.0,mat(0x7aa2ff,{emissive:0x1a3a88}),W/2-.02,1.2,-.3);
+box(.04,.04,1.1,cream,W/2-.025,1.65,-.3);box(.04,.04,1.1,cream,W/2-.025,1.15,-.3);
+box(.04,.9,.04,cream,W/2-.025,1.2,-.3);
+// ---------- posters ----------
+function poster(w,h,x,y,z,ry,draw){const p=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:tex(128,Math.round(128*h/w),draw)}));
+ p.position.set(x,y,z);p.rotation.y=ry;scene.add(p);}
+poster(.6,.9,-W/2+.01,1.5,.5,Math.PI/2,(g,w,h)=>{const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#ff2e88');gr.addColorStop(1,'#2e1a88');g.fillStyle=gr;g.fillRect(0,0,w,h);g.fillStyle='#ffd23f';g.beginPath();g.arc(w/2,h*.4,w*.28,0,7);g.fill();g.fillStyle='#fff';g.font='bold 14px sans-serif';g.textAlign='center';g.fillText('RETRO',w/2,h*.9);});
+poster(.9,.6,.2*W/2*-1-.9,2.0,-D/2+.01,0,(g,w,h)=>{g.fillStyle='#111';g.fillRect(0,0,w,h);for(let i=0;i<8;i++){g.fillStyle=`hsl(${i*45},90%,55%)`;g.fillRect(8+i*14,h-20-i*7,10,20+i*7);}g.fillStyle='#fff';g.font='bold 12px sans-serif';g.fillText('HIGH SCORE',30,18);});
+poster(.5,.7,-W/2+.01,1.4,1.5,Math.PI/2,(g,w,h)=>{g.fillStyle='#1b5e20';g.fillRect(0,0,w,h);g.fillStyle='#fff';g.font='bold 16px sans-serif';g.textAlign='center';g.fillText('PIXEL',w/2,h/2);g.fillText('QUEST',w/2,h/2+20);});
+box(1,.04,.5,wood,0,.38,-.4);for(const tx of[-.45,.45])for(const tz of[-.6,-.2])box(.05,.38,.05,dark,tx,0,tz); // coffee table
+box(.6,.04,.55,wood,1.0,.38,-.5);for(const tx of[.75,1.25])for(const tz of[-.6,-.3])box(.04,.38,.04,dark,tx,0,tz);
+box(.3,.04,1.1,wood,-2.35,1.4,-.65);box(.05,.2,.05,dark,-2.43,1.2,-1.1);box(.05,.2,.05,dark,-2.43,1.2,-.2);
+box(.6,.04,.3,wood,.8,1.9,-1.84);box(.05,.18,.05,dark,.55,1.72,-1.9);box(.05,.18,.05,dark,1.05,1.72,-1.9);
+// rug
+const rug=new THREE.Mesh(new THREE.CircleGeometry(.9,32),mat(0xc9a227));rug.rotation.x=-Math.PI/2;rug.position.set(0,.005,-.3);scene.add(rug);
+// hanging ceiling light
+cyl(.01,.01,.3,dark,0,H-.3,0);cyl(.18,.05,.1,mat(0xfff2c8,{emissive:0x886644}),0,H-.4,0,20);
+
+// ---------- PHASE 2: grabbing, teleport, height, help panel ----------
+let eye=1.6,vrOff=0;
+const hs=document.getElementById('hs'),hv=document.getElementById('hv');
+hs.oninput=()=>{eye=+hs.value;hv.textContent=eye.toFixed(2)+' m';if(!renderer.xr.isPresenting)camera.position.y=eye;};
+scene.updateMatrixWorld(true);
+const surfaces=[];scene.traverse(o=>{if(o.isMesh)surfaces.push(o);});
+const grabbables=[],falling=[];
+function prop(geo,color,x,y,z,h){const m=new THREE.Mesh(geo,mat(color));m.position.set(x,y+h/2,z);m.userData={h:h};scene.add(m);grabbables.push(m);return m;}
+prop(new THREE.CylinderGeometry(.04,.035,.09,16),0xeeeeee,2.3,.77,1.25,.09);   // mug on desk
+prop(new THREE.BoxGeometry(.14,.02,.19),0x2255cc,1.86,.77,1.25,.02);            // game case on desk
+prop(new THREE.SphereGeometry(.07,16,12),0xdd3333,-1.7,.5,-.3,.14);              // ball on bed
+              // cube on shelf
+const pv=new THREE.Vector3(),dv=new THREE.Vector3(),tv=new THREE.Vector3(),hw=new THREE.Vector3();
+const ray=new THREE.Ray(),fl=new THREE.Plane(new THREE.Vector3(0,1,0),0);let tele=null;
+const ring=new THREE.Mesh(new THREE.RingGeometry(.15,.2,24),new THREE.MeshBasicMaterial({color:0xe8a33d}));
+ring.rotation.x=-Math.PI/2;ring.visible=false;scene.add(ring);
+function hap(s){try{const h=s.gamepad.hapticActuators;if(h&&h[0])h[0].pulse(.5,40);}catch(e){}}
+function grab(c){if(c.userData.held)return;c.getWorldPosition(pv);let best=null,bd=.25;
+ for(const o of grabbables){if(o.parent!==scene&&!o.userData.inConsole&&!o.userData.seated)continue;const d=o.getWorldPosition(gw).distanceTo(pv);if(d<bd){bd=d;best=o;}}
+ if(best){const i=falling.indexOf(best);if(i>=0)falling.splice(i,1);c.attach(best);c.userData.held=best;if(best.userData.kind==='cart'){if(best.userData.inConsole)ejectCart(best);best.position.set(0,0,-.03);best.rotation.set(0,0,0);}if(best.userData.kind==='plug')pullPlug(best);if(best.userData.kind==='pad'){best.position.set(0,0,-.02);best.rotation.set(Math.PI/2,0,0);}if(c.userData.src)hap(c.userData.src);}}
+function drop(c){const o=c.userData.held;if(!o)return;c.userData.held=null;scene.attach(o);if(o.userData.kind==='cart'&&tryInsert(o))return;if(o.userData.kind==='plug'&&tryPlug(o))return;
+ const e=new THREE.Euler().setFromQuaternion(o.quaternion,'YXZ');o.rotation.set(0,e.y,0);
+ const rc=new THREE.Raycaster(new THREE.Vector3(o.position.x,o.position.y+.12,o.position.z),new THREE.Vector3(0,-1,0),0,5);
+ const hit=rc.intersectObjects(surfaces,false)[0];o.userData.ty=(hit?hit.point.y:0)+o.userData.h/2;o.userData.vy=0;falling.push(o);}
+function falls(dt){for(let i=falling.length-1;i>=0;i--){const o=falling[i];o.userData.vy+=9.8*dt;o.position.y-=o.userData.vy*dt;
+ if(o.position.y<=o.userData.ty){o.position.y=o.userData.ty;falling.splice(i,1);if(o.userData.kind==='console')landed(o);}}}
+const ctrls=[];
+for(let i=0;i<2;i++){const c=renderer.xr.getController(i);c.userData={held:null,src:null,hand:'?'};rig.add(c);
+ const g=renderer.xr.getControllerGrip(i);rig.add(g);
+ g.add(new THREE.Mesh(new THREE.SphereGeometry(.035,12,8),mat(0xe8a33d,{emissive:0x442200})));
+ c.addEventListener('connected',e=>{c.userData.src=e.data;c.userData.hand=e.data.handedness;});
+ c.addEventListener('squeezestart',()=>grab(c));c.addEventListener('squeezeend',()=>drop(c));ctrls.push(c);}
+function xrExtra(sess,dt){menuStep();
+ for(const c of ctrls){const s=c.userData.src;if(!s||!s.gamepad)continue;const a=s.gamepad.axes,b=s.gamepad.buttons,u=c.userData;
+  if(u.hand==='right'&&!padHeld()){
+   if(a[3]<-.7){c.getWorldPosition(pv);c.getWorldDirection(dv).negate();ray.set(pv,dv);
+    if(ray.intersectPlane(fl,tv)){tv.x=Math.max(-W/2+.3,Math.min(W/2-.3,tv.x));tv.z=Math.max(-D/2+.3,Math.min(D/2-.3,tv.z));
+     ring.position.set(tv.x,.012,tv.z);ring.visible=true;tele=tele||new THREE.Vector3();tele.copy(tv);}
+    else{ring.visible=false;tele=null;}}
+   else if(a[3]>-.3){if(tele){camera.getWorldPosition(hw);rig.position.x+=tele.x-hw.x;rig.position.z+=tele.z-hw.z;clamp();tele=null;}ring.visible=false;}
+   const pa=b[4]&&b[4].pressed,pb=b[5]&&b[5].pressed;
+   if(pa&&!u.pa){vrOff=Math.min(.5,vrOff+.05);rig.position.y=vrOff;drawMenu();}
+   if(pb&&!u.pb){vrOff=Math.max(-.5,vrOff-.05);rig.position.y=vrOff;drawMenu();}
+   u.pa=pa;u.pb=pb;}
+  else if(u.hand==='left'&&!padHeld()){const py=b[5]&&b[5].pressed;if(py&&!u.py)toggleMenu();u.py=py;}}
+}
+
+// ---------- Game library + manual importer (early Phase 6 / 9) ----------
+const CONS={nes:'NES',sfc:'SNES',smc:'SNES',gb:'Game Boy',gbc:'Game Boy Color',gba:'Game Boy Advance',md:'Genesis',gen:'Genesis',smd:'Genesis',sms:'Master System',a26:'Atari 2600',a52:'Atari 5200',a78:'Atari 7800',n64:'Nintendo 64',z64:'Nintendo 64',v64:'Nintendo 64',cue:'Disc image',iso:'Disc image',chd:'Disc image',zip:'Archive',bin:'Unknown'};
+const COMPAT={'Nintendo 64':'Experimental: may be slow on Quest','Disc image':'Treated as PlayStation (experimental)','Archive':'Console unknown','Unknown':'Console unknown'};
+const compat=c=>COMPAT[c]||(c==='NES'?'Runs in the built-in NES emulator':(CMAP[c]?'Runs via EmulatorJS (needs internet)':'No console for this system in the room yet'));
+let db=null,games=[];
+const $=id=>document.getElementById(id);
+function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open('emuvr',1);r.onupgradeneeded=()=>r.result.createObjectStore('games',{keyPath:'hash'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+const store=m=>db.transaction('games',m).objectStore('games');
+const req=q=>new Promise((res,rej)=>{q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});
+async function sha(buf){const d=await crypto.subtle.digest('SHA-256',buf);return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('');}
+const mb=n=>(n/1048576).toFixed(n<1048576?2:1)+' MB';
+async function importFiles(files,meta){
+ if(!db){$('st').textContent='Storage is not available in this browser, so games cannot be saved.';return;}
+ let added=0,dup=0;const errs=[];
+ for(let i=0;i<files.length;i++){const f=files[i];$('st').textContent='Importing '+(i+1)+' of '+files.length+': '+f.name;
+  try{if(f.size>268435456){errs.push(f.name+' (over 256 MB, too large)');continue;}
+   const buf=await f.arrayBuffer(),hash=await sha(buf);
+   if(games.some(g=>g.hash===hash)){dup++;continue;}
+   const ext=f.name.split('.').pop().toLowerCase(),h=new Uint8Array(buf.slice(0,4));let c=CONS[ext]||'Unknown';
+   if(h[0]===0x4E&&h[1]===0x45&&h[2]===0x53&&h[3]===0x1A)c='NES';
+   const g={hash,title:f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' '),console:c,ext,size:f.size,source:(meta&&meta.source)||'User-imported',license:(meta&&meta.license)||'User-supplied',description:'Imported by you.',developer:'Unknown',added:Date.now(),fav:false,blob:new Blob([buf])};
+   await req(store('readwrite').put(g));games.push(g);added++;
+  }catch(e){errs.push(f.name+' ('+e.message+')');}}
+ $('st').textContent='Done: '+added+' added, '+dup+' duplicate'+(dup===1?'':'s')+' skipped'+(errs.length?', failed: '+errs.join('; '):'')+'.';
+ renderLib();}
+function renderLib(){const q=$('q').value.toLowerCase(),cf=$('cf').value,sel=$('cf'),cur=sel.value;
+ const cs=[...new Set(games.map(g=>g.console))].sort();sel.length=1;cs.forEach(c=>sel.add(new Option(c,c)));sel.value=cs.includes(cur)?cur:'';
+ const gl=$('gl');gl.textContent='';
+ games.filter(g=>g.title.toLowerCase().includes(q)&&(!sel.value||g.console===sel.value)).sort((a,b)=>b.fav-a.fav||a.title.localeCompare(b.title)).forEach(g=>{
+  const d=document.createElement('div');d.className='g';
+  const s=document.createElement('button');s.className='fav';s.textContent=g.fav?'\u2605':'\u2606';s.onclick=async()=>{g.fav=!g.fav;await req(store('readwrite').put(g));renderLib();};
+  const t=document.createElement('b');t.textContent=' '+g.title;
+  const m=document.createElement('small');m.textContent=g.console+' \u00b7 '+mb(g.size)+' \u00b7 '+g.source+' \u00b7 '+compat(g.console);
+  const p=document.createElement('button');const nesOk=!!CMAP[g.console];p.textContent=nesOk?'Cartridge is on the game shelf':'Play';p.disabled=true;p.title=nesOk?'Pick it up in the bedroom and put it in the NES':'No emulator for this system yet';
+  const r=document.createElement('button');r.textContent='Remove';r.onclick=async()=>{await req(store('readwrite').delete(g.hash));games=games.filter(x=>x!==g);renderLib();};
+  d.append(s,t,m,p,r);gl.append(d);});
+ if(!games.length)gl.textContent='No games yet. Press Import games and choose files you own.';syncCarts();}
+$('imp').onclick=()=>$('fi').click();
+$('fi').onchange=e=>{importFiles([...e.target.files]);e.target.value='';};
+$('q').oninput=renderLib;$('cf').onchange=renderLib;
+$('lt').onclick=()=>{const b=$('lb');b.hidden=!b.hidden;$('lt').textContent=b.hidden?'show':'hide';};
+openDb().then(async d=>{db=d;games=await req(store('readonly').getAll());renderLib();}).catch(()=>{$('st').textContent='Storage is not available here, so games cannot be saved.';renderLib();});
+
+// ---------- PHASE 3: consoles (6 of the planned list so far) ----------
+const consoles=[],slots=[{x:-.68,o:null},{x:.68,o:null}];let active=null,tvMsg=null,tvKey='',tvPh='';
+function mkConsole(name,W3,H3,D3,col,hx,top,parts){
+ const g=new THREE.Group(),home=new THREE.Vector3(hx,top+H3/2,-1.84);
+ g.userData={kind:'console',name:name,h:H3,w:W3,d:D3,powered:false,slot:-1,home:home};
+ const a=(w,h,d,m,x,y,z)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y+h/2-H3/2,z);g.add(b);return b;};
+ const cy=(r,h,m,x,y,z)=>{const b=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,20),m);b.position.set(x,y+h/2-H3/2,z);g.add(b);return b;};
+ a(W3,H3,D3,mat(col),0,0,0);parts(a,cy);
+ g.userData.led=a(.012,.008,.004,mat(0x330000,{emissive:0x000000}),-W3/2+.03,H3*.3,D3/2);
+ g.userData.btn=a(.03,.012,.03,mat(0xcc2222),W3/2-.04,H3,D3/2-.05);
+ g.position.copy(home);scene.add(g);grabbables.push(g);consoles.push(g);return g;}
+mkConsole('NES',.25,.075,.2,0xbdbdb0,-1.65,1.04,(a,cy)=>{a(.17,.01,.09,mat(0x222222),0,.075,-.04);a(.125,.003,.022,mat(0x000000),0,.085,-.04);a(.25,.012,.004,mat(0xaa2222),0,.03,.1);});
+mkConsole('SNES',.22,.07,.2,0xc9c9c4,-1.3,1.04,(a,cy)=>{a(.1,.01,.1,mat(0x777777),0,.07,0);a(.025,.012,.025,mat(0x5a3a8a),.07,.07,.04);});
+mkConsole('Genesis',.23,.07,.22,0x111111,-.95,1.04,(a,cy)=>{cy(.075,.015,mat(0x222222),-.02,.07,-.01);a(.04,.01,.02,mat(0x888888),.07,.07,.08);});
+mkConsole('Nintendo 64',.26,.1,.2,0x4a4a4e,-1.65,1.54,(a,cy)=>{for(let i=0;i<4;i++)a(.03,.025,.004,mat(0x111111),-.075+i*.05,.02,.1);a(.1,.012,.07,mat(0x222222),0,.1,-.03);});
+mkConsole('PlayStation',.27,.06,.19,0xa8a8a8,-1.3,1.54,(a,cy)=>{cy(.06,.012,mat(0x777777),-.04,.06,0);a(.03,.012,.02,mat(0x555555),.08,.06,.04);});
+mkConsole('Dreamcast',.19,.07,.19,0xeeeeee,-.95,1.54,(a,cy)=>{cy(.07,.01,mat(0xd0d0d0),0,.07,0);cy(.03,.012,mat(0xee7700),0,.07,0);});
+function setLed(o){const m=o.userData.led.material,on=o.userData.powered;m.color.set(on?0xff2020:0x330000);m.emissive.set(on?0xff2020:0x000000);}
+function pickActive(){active=slots.map(s=>s.o).find(x=>x&&x.userData.powered)||null;}
+function power(o){const u=o.userData;u.powered=!u.powered;setLed(o);sfx('power');if(u.powered&&u.slot>=0)active=o;else pickActive();}
+
+function plug(o,i){const k=falling.indexOf(o);if(k>=0)falling.splice(k,1);unplug(o);slots[i].o=o;o.userData.slot=i;
+ o.rotation.set(0,0,0);o.position.set(slots[i].x,.5+o.userData.h/2,-1.5);pickActive();}
+function landed(o){return;const p=o.position,u=o.userData;if(p.z<-1.78||p.z>-1.22||Math.abs(p.y-(.5+u.h/2))>.03)return;
+ let i=-1;if(p.x>-.95&&p.x<-.4)i=0;else if(p.x>.4&&p.x<.95)i=1;if(i<0)return;
+ if(slots[i].o){o.position.copy(u.home);o.rotation.set(0,u.homeRot||0,0);}else plug(o,i);}
+const bv=new THREE.Vector3();
+function poke(c){c.getWorldPosition(pv);for(const o of consoles.concat(handhelds)){o.userData.btn.getWorldPosition(bv);if(bv.distanceTo(pv)<.08){power(o);if(c.userData.src)hap(c.userData.src);return;}}}
+ctrls.forEach(c=>c.addEventListener('selectstart',()=>poke(c)));
+function tvPaint(){sg.fillStyle='#1228a0';sg.fillRect(0,0,128,96);sg.fillStyle='#fff';sg.font='bold 10px monospace';sg.textAlign='center';
+ tvMsg.forEach((t,i)=>sg.fillText(t,64,22+i*12));sg.fillStyle='#0003';for(let y=0;y<96;y+=2)sg.fillRect(0,y,128,1);scTex.needsUpdate=true;}
+function tvStep(dt){scanM.scale.y=screen.scale.y;humSet(!!(active&&active.userData.powered));syncEmu(dt);syncEjs();const nm=active&&active.userData.powered?active.userData.name:'',want=nm+(nm==='NES'?(emu.rom?'#'+emu.title:''):(active&&active.userData.powered&&active.userData.cart?'#'+active.userData.cart.userData.game.hash:''))+(nm!=='NES'&&ejs.fail?'!fail':'');
+ if(tvPh===''&&want!==tvKey)tvPh='close';
+ if(tvPh==='close'){screen.scale.y=Math.max(.03,screen.scale.y-dt*8);if(screen.scale.y<=.03){tvKey=want;
+  tvGame=want.indexOf('#')>0&&want.indexOf('!fail')<0;screen.material.map=tvGame?(nm==='NES'?gTex:ejsTex()):scTex;tvMsg=(!want||tvGame)?null:(want.indexOf('!fail')>0?[nm.toUpperCase(),'','EMULATOR FILES','COULD NOT LOAD','SEE MESSAGE ON PAGE']:SUP.indexOf(nm)>=0?[nm.toUpperCase(),'POWER ON','','NO GAME LOADED','INSERT A','CARTRIDGE']:[nm.toUpperCase(),'POWER ON','','NO GAME LOADED','NO EMULATOR FOR','THIS SYSTEM YET']);tvPh='open';}}
+ else if(tvPh==='open'){screen.scale.y=Math.min(1,screen.scale.y+dt*6);if(screen.scale.y>=1)tvPh='';}}
+const rc2=new THREE.Raycaster(),mv2=new THREE.Vector2();let dmv=0;
+addEventListener('pointermove',e=>{if(e.buttons)dmv+=Math.abs(e.movementX)+Math.abs(e.movementY);});
+renderer.domElement.addEventListener('pointerdown',()=>dmv=0);
+renderer.domElement.addEventListener('click',e=>{if(dmv>6||renderer.xr.isPresenting)return;
+ mv2.set(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);rc2.setFromCamera(mv2,camera);
+ const hit=rc2.intersectObjects(consoles.concat(handhelds,carts),true)[0];if(!hit)return;let o=hit.object;while(o&&!o.userData.kind)o=o.parent;if(!o)return;
+ if(o.userData.kind==='cart'){cartClick(o);return;}if(o.userData.handheld){if(e.shiftKey){o.position.copy(o.userData.home0);o.rotation.set(0,0,0);}else power(o);return;}if(e.shiftKey){unplug(o);o.position.copy(o.userData.home);o.rotation.set(0,o.userData.homeRot||0,0);return;}
+ if(o.userData.slot>=0){power(o);return;}
+ autoConnect(o);});
+
+// ---------- PHASE 4: physical controllers (6 so far) ----------
+const pads=[],padCfg={dead:.15,sens:1};
+function padHeld(){return ctrls.some(c=>c.userData.held&&c.userData.held.userData.kind==='pad');}
+function mkPad(name,W3,H3,D3,col,hx,hz,build){
+ const g=new THREE.Group(),ctl=[],y0=H3/2;
+ g.userData={kind:'pad',name:name,h:H3,ctl:ctl,out:{buttons:{},axes:{}}};
+ const mesh=(geo,c,x,y,z,p)=>{const m=new THREE.Mesh(geo,mat(c));m.position.set(x,y,z);(p||g).add(m);return m;};
+ const B={H:H3,g:g,
+  box:(w,h,d,c,x,y,z)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y+h/2-H3/2,z),
+  btn:(label,key,r,c,x,z)=>{const m=mesh(new THREE.CylinderGeometry(r,r,.008,16),c,x,y0+.004,z);ctl.push({t:'b',label:label,key:key,m:m,y0:y0+.004,p:false});},
+  dpad:(x,z,src)=>{const gr=new THREE.Group();gr.position.set(x,y0,z);g.add(gr);mesh(new THREE.BoxGeometry(.036,.008,.011),0x222222,0,.004,0,gr);mesh(new THREE.BoxGeometry(.011,.008,.036),0x222222,0,.004,0,gr);ctl.push({t:'d',g:gr,src:src});},
+  stick:(x,z,src)=>{mesh(new THREE.CylinderGeometry(.016,.016,.004,16),0x111111,x,y0+.002,z);const gr=new THREE.Group();gr.position.set(x,y0+.004,z);g.add(gr);
+   mesh(new THREE.CylinderGeometry(.006,.006,.018,10),0x222222,0,.009,0,gr);mesh(new THREE.CylinderGeometry(.013,.013,.008,16),0x222222,0,.02,0,gr);ctl.push({t:'s',g:gr,src:src});},
+  trig:(label,key,x,z,w)=>{const gr=new THREE.Group();gr.position.set(x,y0,z);g.add(gr);mesh(new THREE.BoxGeometry(w,.012,.02),0x555555,0,0,-.01,gr);ctl.push({t:'t',label:label,key:key,g:gr});}};
+ mesh(new THREE.BoxGeometry(W3,H3,D3),col,0,0,0);build(B);
+ g.position.set(hx,.42+H3/2,hz);scene.add(g);grabbables.push(g);pads.push(g);return g;}
+mkPad('NES',.15,.025,.06,0xbdbdb0,-.3,-.5,B=>{B.box(.13,.002,.05,0x2a2a2a,0,B.H,0);B.dpad(-.045,0,'ls');B.btn('Select','select',.004,0x666666,-.01,.012);B.btn('Start','start',.004,0x666666,.012,.012);B.btn('B','b',.008,0xcc2222,.035,.008);B.btn('A','a',.008,0xcc2222,.06,.008);});
+mkPad('SNES',.17,.03,.09,0xc9c9c4,0,-.5,B=>{B.dpad(-.05,0,'ls');B.btn('Select','select',.004,0x888888,-.01,.025);B.btn('Start','start',.004,0x888888,.01,.025);B.btn('X','x',.008,0x3355cc,.05,-.022);B.btn('Y','y',.008,0x33aa44,.03,0);B.btn('A','a',.008,0xcc3333,.07,0);B.btn('B','b',.008,0xddbb22,.05,.022);B.trig('L','l',-.055,-.045,.04);B.trig('R','r',.055,-.045,.04);});
+mkPad('Genesis',.17,.035,.1,0x151515,.3,-.5,B=>{B.dpad(-.05,0,'ls');B.btn('A','x',.008,0x888888,0,.02);B.btn('B','a',.008,0x888888,.03,.02);B.btn('C','b',.008,0x888888,.06,.02);B.btn('Start','start',.006,0x888888,.03,-.03);});
+mkPad('Nintendo 64',.2,.05,.12,0x8a8a8e,-.3,-.3,B=>{B.dpad(-.07,-.01,'none');B.stick(0,.02,'ls');B.btn('Start','start',.006,0xcc2222,0,-.025);B.btn('B','b',.007,0x33aa44,.045,.015);B.btn('A','a',.009,0x3366cc,.068,.025);B.btn('C-Up','cu',.005,0xddbb22,.07,-.035);B.btn('C-Down','cd',.005,0xddbb22,.07,-.005);B.btn('C-Left','cl',.005,0xddbb22,.055,-.02);B.btn('C-Right','cr',.005,0xddbb22,.085,-.02);B.trig('Z','l',0,-.06,.03);B.trig('L','x',-.07,-.06,.04);B.trig('R','r',.07,-.06,.04);});
+mkPad('PlayStation',.17,.03,.1,0xb0b0b0,0,-.3,B=>{B.dpad(-.05,0,'ls');B.btn('Triangle','y',.008,0x22aa66,.055,-.027);B.btn('Cross','a',.008,0x3355cc,.055,.027);B.btn('Square','x',.008,0xcc66aa,.035,0);B.btn('Circle','b',.008,0xcc3333,.075,0);B.btn('Select','select',.004,0x666666,-.01,.01);B.btn('Start','start',.004,0x666666,.01,.01);B.trig('L1','l',-.045,-.05,.04);B.trig('R1','r',.045,-.05,.04);B.trig('L2','zl',-.075,-.05,.02);B.trig('R2','zr',.075,-.05,.02);});
+mkPad('Dreamcast',.16,.04,.13,0xe8e8e8,.3,-.3,B=>{B.dpad(-.05,-.02,'none');B.stick(-.02,.03,'ls');B.btn('Y','y',.008,0x888888,.055,-.04);B.btn('X','x',.008,0x888888,.037,-.02);B.btn('B','b',.008,0x888888,.073,-.02);B.btn('A','a',.008,0x888888,.055,0);B.btn('Start','start',.007,0xee7700,.01,-.01);B.trig('L','l',-.05,-.065,.04);B.trig('R','r',.05,-.065,.04);});
+function dz(v){const m=Math.hypot(v[0],v[1]);if(m<padCfg.dead)return[0,0];const s=Math.min(1,(m-padCfg.dead)/(1-padCfg.dead))*padCfg.sens/m;return[v[0]*s,v[1]*s];}
+function readQuest(sess){const q={ls:[0,0],rs:[0,0],k:{}};if(!sess||cfg.si==='pad')return q;
+ for(const s of sess.inputSources){const gp=s.gamepad;if(!gp)continue;const b=gp.buttons,a=gp.axes,left=s.handedness==='left';
+  const hold=ctrls.some(c=>c.userData.src===s&&c.userData.held&&c.userData.held.userData.kind==='pad');
+  const v=i=>b[i]?b[i].value:0,p=i=>b[i]&&b[i].pressed?1:0;
+  if(left){q.ls=dz([a[2]||0,a[3]||0]);q.k.l=v(0);q.k.x=p(4);q.k.y=p(5);q.k.select=p(3);if(!hold)q.k.zl=p(1);}
+  else{q.rs=dz([a[2]||0,a[3]||0]);q.k.r=v(0);q.k.a=p(4);q.k.b=p(5);q.k.start=p(3);if(!hold)q.k.zr=p(1);}}
+ q.k.cu=q.rs[1]<-.5?1:0;q.k.cd=q.rs[1]>.5?1:0;q.k.cl=q.rs[0]<-.5?1:0;q.k.cr=q.rs[0]>.5?1:0;return q;}
+let gpBlocked=false;
+function readGp(){if(gpBlocked||cfg.si==='quest'||!navigator.getGamepads)return null;let list;try{list=navigator.getGamepads();}catch(e){gpBlocked=true;return null;}
+ const g=[...list].find(x=>x&&x.connected);if(!g)return null;
+ const b=i=>g.buttons[i]&&g.buttons[i].pressed?1:0,v=i=>g.buttons[i]?g.buttons[i].value:0,a=g.axes,q={ls:dz([a[0]||0,a[1]||0]),rs:dz([a[2]||0,a[3]||0]),k:{}};
+ if(b(14))q.ls=[-1,q.ls[1]];if(b(15))q.ls=[1,q.ls[1]];if(b(12))q.ls=[q.ls[0],-1];if(b(13))q.ls=[q.ls[0],1];
+ q.k={a:b(0),b:b(1),x:b(2),y:b(3),l:v(6)||b(4),r:v(7)||b(5),zl:b(4),zr:b(5),select:b(8),start:b(9),cu:q.rs[1]<-.5?1:0,cd:q.rs[1]>.5?1:0,cl:q.rs[0]<-.5?1:0,cr:q.rs[0]>.5?1:0};return q;}
+function padStep(sess){const qq=readQuest(sess),gq=readGp();
+ for(const o of pads){const hc=ctrls.find(c=>c.userData.held===o),gOn=!!(gq&&((active&&active.userData.powered&&active.userData.name===o.userData.name)||(o.userData.handheld&&o.userData.powered))),q=hc?qq:(gOn?gq:null),on=!!q,out=o.userData.out;
+  for(const c of o.userData.ctl){
+   if(c.t==='b'){const val=on?(q.k[c.key]||0):0,pr=val>.5;c.m.position.y=c.y0-.004*(pr?1:0);
+    if(pr&&!c.p){sfx('click');if(hc&&hc.userData.src)hap(hc.userData.src);}c.p=pr;out.buttons[c.label]=pr;}
+   else if(c.t==='t'){const val=on?(q.k[c.key]||0):0;c.g.rotation.x=-val*.4;out.buttons[c.label]=val>.5;}
+   else{const v=on&&q[c.src]?q[c.src]:[0,0];
+    if(c.t==='d'){c.g.rotation.z=-v[0]*.15;c.g.rotation.x=v[1]*.15;out.axes.dpad=v;}
+    else{c.g.rotation.z=-v[0]*.4;c.g.rotation.x=v[1]*.4;out.axes[c.src]=v;}}}}}
+
+// ---------- PHASE 10: NES emulator (jsnes 2.1.0, Apache-2.0) ----------
+let tvGame=false;
+const gc=document.createElement('canvas');gc.width=256;gc.height=240;const gx=gc.getContext('2d'),gImg=gx.createImageData(256,240),g32=new Uint32Array(gImg.data.buffer);
+const gTex=new THREE.CanvasTexture(gc);gTex.minFilter=THREE.LinearFilter;gTex.magFilter=THREE.NearestFilter;
+const emu={nes:null,on:false,acc:0,rom:null,title:'',held:{},keys:{},ring:[new Float32Array(16384),new Float32Array(16384)],w:0,r:0,ctx:null};
+addEventListener('keydown',e=>{emu.keys[e.code]=true;if(emu.on&&(e.code==='Space'||e.code==='Enter')&&e.target===document.body)e.preventDefault();});
+addEventListener('keyup',e=>{emu.keys[e.code]=false;});
+function audioInit(){if(emu.ctx)return;try{const AC=window.AudioContext||window.webkitAudioContext;emu.ctx=new AC({sampleRate:44100});
+ const node=emu.ctx.createScriptProcessor(2048,0,2);node.onaudioprocess=e=>{const L=e.outputBuffer.getChannelData(0),R=e.outputBuffer.getChannelData(1);
+  for(let i=0;i<L.length;i++){if(emu.r<emu.w){L[i]=emu.ring[0][emu.r&16383];R[i]=emu.ring[1][emu.r&16383];emu.r++;}else{L[i]=0;R[i]=0;}}};
+ aud.master=emu.ctx.createGain();aud.game=emu.ctx.createGain();aud.fx=emu.ctx.createGain();aud.game.connect(aud.master);aud.fx.connect(aud.master);aud.master.connect(emu.ctx.destination);node.connect(aud.game);applyVol();}catch(e){emu.ctx=null;}}
+function binStr(buf){const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return s;}
+async function insertCart(g){
+ if(typeof jsnes==='undefined'){$('st').textContent='The NES emulator library did not load. Check your internet connection and reload.';return;}
+ audioInit();if(emu.ctx&&emu.ctx.resume)emu.ctx.resume();
+ emu.rom=binStr(await g.blob.arrayBuffer());emu.title=g.title;stopEmu();
+ $('st').textContent=g.title+' is in the NES. Put the NES next to the TV and power it on.';}
+function startEmu(){stopEmu();
+ try{emu.nes=new jsnes.NES({onFrame:fb=>{for(let i=0;i<61440;i++)g32[i]=0xFF000000|fb[i];gx.putImageData(gImg,0,0);gTex.needsUpdate=true;},
+  onAudioSample:(l,r)=>{if(emu.w-emu.r>12000)emu.r=emu.w-4000;const k=emu.w&16383;emu.ring[0][k]=l;emu.ring[1][k]=r;emu.w++;}});
+  emu.nes.loadROM(emu.rom);emu.on=true;emu.acc=0;}
+ catch(e){emu.nes=null;emu.on=false;emu.rom=null;$('st').textContent='This game could not start: '+e.message;}}
+function stopEmu(){emu.on=false;emu.nes=null;emu.held={};}
+function loadEmu(ver){const old=document.getElementById('jsn');if(old)old.remove();try{delete window.jsnes;}catch(e){window.jsnes=undefined;}
+ stopEmu();const s=document.createElement('script');s.id='jsn';s.src='https://cdn.jsdelivr.net/npm/jsnes@'+ver+'/dist/jsnes.min.js';
+ s.onerror=()=>{$('st').textContent='Could not load NES emulator '+ver+'.';};s.onload=()=>{$('st').textContent='NES emulator '+ver+' loaded.';};document.head.appendChild(s);}
+$('ev').onchange=()=>loadEmu($('ev').value);loadEmu('1.2.1');
+function emuInput(){const n=emu.nes,B=jsnes.Controller,k=emu.keys;
+ const pad=pads.find(p=>p.userData.name==='NES'),o=pad?pad.userData.out:null,dp=(o&&o.axes.dpad)||[0,0],bt=o?o.buttons:{};
+ const want={};want[B.BUTTON_A]=!!bt.A||!!k.KeyX;want[B.BUTTON_B]=!!bt.B||!!k.KeyZ;want[B.BUTTON_START]=!!bt.Start||!!k.Enter;want[B.BUTTON_SELECT]=!!bt.Select||!!k.Space;
+ want[B.BUTTON_UP]=dp[1]<-.5||!!k.KeyI;want[B.BUTTON_DOWN]=dp[1]>.5||!!k.KeyK;want[B.BUTTON_LEFT]=dp[0]<-.5||!!k.KeyJ;want[B.BUTTON_RIGHT]=dp[0]>.5||!!k.KeyL;
+ for(const b in want){if(want[b]&&!emu.held[b])n.buttonDown(1,+b);if(!want[b]&&emu.held[b])n.buttonUp(1,+b);emu.held[b]=want[b];}}
+function syncEmu(dt){const run=!!(active&&active.userData.powered&&active.userData.name==='NES'&&emu.rom&&typeof jsnes!=='undefined');
+ if(run&&!emu.on)startEmu();else if(!run&&emu.on)stopEmu();
+ if(emu.on){emu.acc+=dt;let n=0;while(emu.acc>=1/60&&n<3){emu.acc-=1/60;n++;emuInput();emu.nes.frame();}if(emu.acc>.1)emu.acc=0;}}
+
+// ---------- Physical NES cartridges ----------
+const carts=[],gw=new THREE.Vector3(),sw=new THREE.Vector3(),slotV=new THREE.Vector3(0,.085,-.04),CSLOT=[];
+for(let r=0;r<3;r++)for(let i=0;i<4;i++)CSLOT.push(new THREE.Vector3(.58+i*.14,(r===2?1.94:(r?1.54:1.04))+.0675,-1.84));
+['pointerdown','keydown'].forEach(t=>addEventListener(t,()=>{audioInit();if(emu.ctx&&emu.ctx.resume)emu.ctx.resume();}));
+function wrapTitle(x,t,w){const words=t.split(' ');let line='';const out=[];for(const wd of words){const test=line?line+' '+wd:wd;if(x.measureText(test).width>w&&line){out.push(line);line=wd;}else line=test;}if(line)out.push(line);return out.slice(0,4);}
+function mkCart(g,slot){
+ const o=new THREE.Group();o.userData={kind:'cart',h:.135,game:g,slot:slot,home:CSLOT[slot].clone(),inConsole:null,rom:null};
+ o.add(new THREE.Mesh(new THREE.BoxGeometry(.12,.135,.018),mat(0x77777a)));
+ const c=document.createElement('canvas');c.width=256;c.height=200;const x=c.getContext('2d');
+ let hue=0;for(const ch of g.hash.slice(0,6))hue=(hue*31+ch.charCodeAt(0))%360;
+ x.fillStyle='hsl('+hue+',55%,40%)';x.fillRect(0,0,256,200);x.fillStyle='#fff';x.font='bold 30px sans-serif';x.textAlign='center';
+ wrapTitle(x,g.title,230).forEach((l,i,a)=>x.fillText(l,128,106-(a.length-1)*19+i*38));
+ const lab=new THREE.Mesh(new THREE.PlaneGeometry(.1,.078),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c)}));lab.position.set(0,.01,.0095);o.add(lab);
+ o.position.copy(o.userData.home);scene.add(o);grabbables.push(o);carts.push(o);return o;}
+function syncCarts(){
+ for(let i=carts.length-1;i>=0;i--){const o=carts[i];if(games.some(g=>g.hash===o.userData.game.hash))continue;
+  if(o.userData.inConsole)ejectCart(o);ctrls.forEach(c=>{if(c.userData.held===o)c.userData.held=null;});
+  const f=falling.indexOf(o);if(f>=0)falling.splice(f,1);if(o.parent)o.parent.remove(o);carts.splice(i,1);const k=grabbables.indexOf(o);if(k>=0)grabbables.splice(k,1);}
+ for(const g of games){if(!CMAP[g.console]||carts.some(o=>o.userData.game.hash===g.hash))continue;
+  const used=carts.map(o=>o.userData.slot),slot=[0,1,2,3,4,5,6,7,8,9,10,11].find(s=>!used.includes(s));if(slot===undefined)break;restoreObj(mkCart(g,slot));}}
+function nesConsole(){return consoles.find(c=>c.userData.name==='NES');}
+function tryInsert(o){const n=consoleOf(o);if(!n||n.userData.cart)return false;n.localToWorld(sw.copy(slotFor(n)));if(o.getWorldPosition(gw).distanceTo(sw)>.13)return false;insertInto(n,o);return true;}
+async function insertInto(n,o){n.attach(o);o.position.copy(slotFor(n));o.rotation.set(n.userData.handheld?-Math.PI/2:0,0,0);o.userData.inConsole=n;n.userData.cart=o;
+ if(n.userData.name!=='NES')return;emu.rom=null;stopEmu();
+ try{if(!o.userData.rom)o.userData.rom=binStr(await o.userData.game.blob.arrayBuffer());}catch(e){return;}
+ if(n.userData.cart===o){emu.rom=o.userData.rom;emu.title=o.userData.game.title;}}
+function ejectCart(o){const n=o.userData.inConsole;if(n&&n.userData.cart===o)n.userData.cart=null;o.userData.inConsole=null;if(n&&n.userData.name==='NES'){emu.rom=null;stopEmu();}}
+function cartClick(o){const n=consoleOf(o);
+ if(o.userData.inConsole){ejectCart(o);scene.attach(o);o.position.copy(o.userData.home);o.rotation.set(0,0,0);return;}
+ if(n&&!n.userData.cart)insertInto(n,o);}
+
+// ---------- Other systems via EmulatorJS (loaded from the internet inside a hidden frame) ----------
+const CMAP={'NES':'NES','SNES':'SNES','Genesis':'Genesis','Nintendo 64':'Nintendo 64','Disc image':'PlayStation','Game Boy':'Game Boy','Game Boy Color':'Game Boy','Game Boy Advance':'Game Boy Advance','Master System':'Master System','Atari 2600':'Atari 2600'};
+const CORE={'SNES':'snes','Genesis':'segaMD','Nintendo 64':'n64','Disc image':'psx','Game Boy':'gb','Game Boy Color':'gb','Game Boy Advance':'gba','Master System':'segaMS','Atari 2600':'atari2600'};
+const SUP=['NES','SNES','Genesis','Nintendo 64','PlayStation','Game Boy','Game Boy Advance','Master System','Atari 2600'];
+const LR={ // pad button label -> libretro joypad index
+ 'SNES':{B:0,Y:1,Select:2,Start:3,A:8,X:9,L:10,R:11},
+ 'Genesis':{B:0,A:1,Start:3,C:8},
+ 'Nintendo 64':{A:0,B:1,Start:3,L:10,R:11,Z:12},
+ 'PlayStation':{Cross:0,Square:1,Select:2,Start:3,Circle:8,Triangle:9,L1:10,R1:11,L2:12,R2:13},
+ 'Game Boy':{B:0,A:8,Select:2,Start:3},
+ 'Game Boy Advance':{B:0,A:8,Select:2,Start:3,L:10,R:11},
+ 'Master System':{'1':0,'2':8},
+ 'Atari 2600':{Fire:0}};
+const ejs={hash:null,f:null,tex:null,v:null,timer:0,held:{},fail:'',ticks:0};
+function slotFor(n){if(n.userData.handheld)return new THREE.Vector3(0,0,-n.userData.d/2-.0375);return n.userData.name==='NES'?slotV:new THREE.Vector3(0,n.userData.h/2+.0375,-.04);}
+function consoleOf(o){return consoles.concat(handhelds).find(c=>c.userData.name===CMAP[o.userData.game.console]);}
+function wallConsole(name,W3,H3,D3,col,z,parts){const c=mkConsole(name,W3,H3,D3,col,-2.35,1.44,parts);c.userData.home.set(-2.35,1.44+H3/2,z);c.position.copy(c.userData.home);c.rotation.y=Math.PI/2;c.userData.homeRot=Math.PI/2;return c;}
+wallConsole('Master System',.26,.06,.2,0x151515,-1.06,(a,cy)=>{a(.1,.01,.08,mat(0xaa1111),0,.06,-.02);});
+wallConsole('Atari 2600',.22,.065,.2,0x3a2616,-.82,(a,cy)=>{a(.2,.008,.12,mat(0x9a9a9a),0,.065,-.03);for(let i=0;i<4;i++)a(.015,.012,.01,mat(0x111111),-.075+i*.05,.065,.08);});
+mkPad('Master System',.13,.03,.085,0x151515,.85,-.55,B=>{B.dpad(-.035,0,'ls');B.btn('1','b',.008,0xbbbbbb,.025,.01);B.btn('2','a',.008,0xbbbbbb,.05,.01);});
+mkPad('Atari 2600',.09,.04,.09,0x2b1d14,1.15,-.55,B=>{B.stick(0,0,'ls');B.btn('Fire','a',.01,0xcc2222,.03,.03);});
+Object.assign(CONS,{gg:'Game Gear','32x':'Sega 32X',pce:'PC Engine',ngp:'Neo Geo Pocket',ngc:'Neo Geo Pocket',ws:'WonderSwan',wsc:'WonderSwan',vb:'Virtual Boy',lnx:'Atari Lynx',j64:'Atari Jaguar',jag:'Atari Jaguar',col:'ColecoVision'});
+Object.assign(CMAP,{'Atari 5200':'Multi-System','Atari 7800':'Multi-System','Game Gear':'Multi-System','Sega 32X':'Multi-System','PC Engine':'Multi-System','Neo Geo Pocket':'Multi-System','WonderSwan':'Multi-System','Virtual Boy':'Multi-System','Atari Lynx':'Multi-System','Atari Jaguar':'Multi-System','ColecoVision':'Multi-System'});
+Object.assign(CORE,{'Atari 5200':'atari5200','Atari 7800':'atari7800','Game Gear':'segaGG','Sega 32X':'sega32x','PC Engine':'pce','Neo Geo Pocket':'ngp','WonderSwan':'ws','Virtual Boy':'vb','Atari Lynx':'lynx','Atari Jaguar':'jaguar','ColecoVision':'coleco'});
+LR['Multi-System']={B:0,Y:1,Select:2,Start:3,A:8,X:9,L:10,R:11};SUP.push('Multi-System');
+wallConsole('Multi-System',.17,.06,.14,0x2a2a35,-.19,(a,cy)=>{a(.1,.004,.05,mat(0x4a90e2),0,.06,-.01);});
+mkPad('Multi-System',.16,.03,.1,0x303038,1.0,-.72,B=>{B.dpad(-.05,0,'ls');B.btn('Y','y',.008,0x33aa44,.055,-.027);B.btn('X','x',.008,0x3355cc,.035,0);B.btn('A','a',.008,0xcc3333,.075,0);B.btn('B','b',.008,0xddbb22,.055,.027);B.btn('Select','select',.004,0x888888,-.012,.025);B.btn('Start','start',.004,0x888888,.012,.025);B.trig('L','l',-.055,-.05,.04);B.trig('R','r',.055,-.05,.04);});
+const handhelds=[];
+function mkHand(name,W3,H3,D3,col,hx,hz,build){let r=null;
+ const g=mkPad(name,W3,H3,D3,col,hx,hz,B=>{r=build(B);});
+ const u=g.userData;u.handheld=true;u.powered=false;u.cart=null;u.slot=-1;u.d=D3;u.scr=r.scr;u.btn=r.pw;u.led=r.led;
+ const slit=new THREE.Mesh(new THREE.BoxGeometry(W3*.7,H3*.5,.02),mat(0x000000));slit.position.set(0,0,-D3/2+.0005);g.add(slit);
+ handhelds.push(g);return g;}
+function mkScreen(B,w,h,x,z){const s=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:0x1a2418}));s.rotation.x=-Math.PI/2;s.position.set(x,B.H/2+.0022,z);B.g.add(s);return s;}
+mkHand('Game Boy',.08,.03,.14,0xb8b8b0,.85,-.3,B=>{B.box(.058,.002,.052,0x3a3a44,0,B.H,-.032);const scr=mkScreen(B,.044,.04,0,-.032);
+ B.dpad(-.02,.04,'ls');B.btn('B','b',.008,0xaa2255,.008,.046);B.btn('A','a',.008,0xaa2255,.03,.034);B.btn('Select','select',.004,0x555555,-.012,.064);B.btn('Start','start',.004,0x555555,.012,.064);
+ return{scr:scr,pw:B.box(.02,.008,.012,0xcc2222,-.025,B.H,-.062),led:B.box(.006,.003,.006,0x330000,-.034,B.H,-.012)};});
+mkHand('Game Boy Advance',.14,.025,.08,0x5a4a9a,1.15,-.3,B=>{B.box(.07,.002,.05,0x2a2a32,0,B.H,-.027);const scr=mkScreen(B,.062,.042,0,-.002);
+ B.dpad(-.052,0,'ls');B.btn('B','b',.008,0xdddddd,.046,.016);B.btn('A','a',.008,0xdddddd,.058,-.004);B.btn('Select','select',.004,0x888888,-.012,.03);B.btn('Start','start',.004,0x888888,.012,.03);B.trig('L','l',-.05,-.04,.03);B.trig('R','r',.05,-.04,.03);
+ return{scr:scr,pw:B.box(.02,.008,.012,0xcc2222,0,B.H,-.034),led:B.box(.006,.003,.006,0x330000,-.05,B.H,.03)};});
+// ---------- AV cables: plug a cable from the console's back into the TV ----------
+const cables=[],TVP=[new THREE.Vector3(-.2,.035,.255),new THREE.Vector3(.2,.035,.255)],CL=1.8;
+function portPlate(parent,pos){const m=new THREE.Mesh(new THREE.BoxGeometry(.032,.014,.006),mat(0x111111));m.position.copy(pos);parent.add(m);
+ [[-.01,0xe8c020],[0,0xf0f0f0],[.01,0xcc2222]].forEach(a=>{const d=new THREE.Mesh(new THREE.CylinderGeometry(.0035,.0035,.008,8),mat(a[1]));d.rotation.x=Math.PI/2;d.position.set(a[0],0,0);m.add(d);});}
+consoles.forEach(n=>{const u=n.userData;u.port=new THREE.Vector3(u.w*.25,0,-u.d/2);u.cable=null;portPlate(n,u.port);});
+TVP.forEach(v=>portPlate(crt,v));
+function mkPlug(cb,end,x,z,rot){const g=new THREE.Group();
+ g.userData={kind:'plug',h:.016,cable:cb,end:end,in:null,port:-1,seated:false,home:new THREE.Vector3(x,.5+.008,z),homeRot:rot};
+ const body=new THREE.Mesh(new THREE.BoxGeometry(.018,.016,.04),mat(0x1a1a1a));body.position.z=-.02;g.add(body);
+ [[-.006,0xe8c020],[0,0xf0f0f0],[.006,0xcc2222]].forEach(a=>{const m=new THREE.Mesh(new THREE.CylinderGeometry(.0028,.0028,.014,8),mat(a[1]));m.rotation.x=Math.PI/2;m.position.set(a[0],0,.006);g.add(m);});
+ g.position.copy(g.userData.home);g.rotation.y=rot;scene.add(g);grabbables.push(g);return g;}
+function mkCable(xc,xt){const cb={con:null,tv:null,link:null,mesh:null,last:''};cb.con=mkPlug(cb,'con',xc,-1.45,0);cb.tv=mkPlug(cb,'tv',xt,-1.45,Math.PI);
+ cb.mesh=new THREE.Mesh(new THREE.BufferGeometry(),mat(0xd8b020));scene.add(cb.mesh);cables.push(cb);return cb;}
+mkCable(-.78,-.56);mkCable(.56,.78);
+function settle(o){const rc=new THREE.Raycaster(new THREE.Vector3(o.position.x,o.position.y+.12,o.position.z),new THREE.Vector3(0,-1,0),0,5);
+ const hit=rc.intersectObjects(surfaces,false)[0];o.userData.ty=(hit?hit.point.y:0)+o.userData.h/2;o.userData.vy=0;if(falling.indexOf(o)<0)falling.push(o);}
+function connectCheck(cb){
+ if(cb.link){slots[cb.link.i].o=null;cb.link.n.userData.slot=-1;cb.link=null;}
+ const n=cb.con.userData.in,i=cb.tv.userData.port;
+ if(n&&i>=0&&!slots[i].o){slots[i].o=n;n.userData.slot=i;cb.link={n:n,i:i};}
+ pickActive();}
+function insertCon(o,n){const u=o.userData;n.attach(o);o.position.copy(n.userData.port);o.rotation.set(0,0,0);u.in=n;u.seated=true;n.userData.cable=u.cable;
+ const f=falling.indexOf(o);if(f>=0)falling.splice(f,1);connectCheck(u.cable);sfx('click');}
+function insertTv(o,i){const u=o.userData;crt.attach(o);o.position.copy(TVP[i]);o.rotation.set(0,Math.PI,0);u.port=i;u.seated=true;slots[i].cable=u.cable;
+ const f=falling.indexOf(o);if(f>=0)falling.splice(f,1);connectCheck(u.cable);sfx('click');}
+function pullPlug(o){const u=o.userData;if(u.in){u.in.userData.cable=null;u.in=null;}if(u.port>=0){slots[u.port].cable=null;u.port=-1;}u.seated=false;connectCheck(u.cable);}
+function tryPlug(o){const u=o.userData,P=new THREE.Vector3();o.getWorldPosition(gw);
+ if(u.end==='con'){for(const n of consoles){n.localToWorld(P.copy(n.userData.port));if(gw.distanceTo(P)<.07&&!n.userData.cable){insertCon(o,n);return true;}}}
+ else{for(let i=0;i<2;i++){if(slots[i].cable)continue;crt.localToWorld(P.copy(TVP[i]));if(gw.distanceTo(P)<.07){insertTv(o,i);return true;}}}
+ return false;}
+function cableHome(cb){for(const pl of[cb.con,cb.tv]){pullPlug(pl);scene.attach(pl);const f=falling.indexOf(pl);if(f>=0)falling.splice(f,1);pl.position.copy(pl.userData.home);pl.rotation.set(0,pl.userData.homeRot,0);}}
+function unplug(o){const cb=o.userData.cable;if(cb){cableHome(cb);}else{const u=o.userData;if(u.slot>=0){slots[u.slot].o=null;u.slot=-1;}pickActive();}}
+function autoConnect(n){if(n.userData.cable)return;const cb=cables.find(c=>!c.con.userData.in&&c.tv.userData.port<0),pi=slots.findIndex(s=>!s.cable);if(!cb||pi<0)return;insertCon(cb.con,n);insertTv(cb.tv,pi);}
+const cA=new THREE.Vector3(),cB=new THREE.Vector3(),cM=new THREE.Vector3();
+function cableStep(){for(const cb of cables){cb.con.localToWorld(cA.set(0,0,-.04));cb.tv.localToWorld(cB.set(0,0,-.04));
+  const key=[cA.x,cA.y,cA.z,cB.x,cB.y,cB.z].map(v=>v.toFixed(3)).join(),d=cA.distanceTo(cB);
+  if(d>CL){for(const pl of[cb.tv,cb.con]){if(pl.userData.seated&&!ctrls.some(c=>c.userData.held===pl)){pullPlug(pl);scene.attach(pl);settle(pl);break;}}}
+  if(key===cb.last)continue;cb.last=key;
+  const held=ctrls.some(c=>c.userData.held===cb.con||c.userData.held===cb.tv),lying=!held&&!cb.con.userData.seated&&!cb.tv.userData.seated;
+  cM.copy(cA).add(cB).multiplyScalar(.5);
+  if(lying)cM.y=Math.min(cA.y,cB.y)+.004;else cM.y=Math.max(.012,cM.y-.3*d*(1-Math.min(1,d/CL)));
+  const curve=new THREE.CatmullRomCurve3([cA.clone(),cM.clone(),cB.clone()]);
+  const g=new THREE.TubeGeometry(curve,16,.0035,5,false);cb.mesh.geometry.dispose();cb.mesh.geometry=g;}}
+consoles.forEach(n=>{const nm=n.userData.name;if(nm==='NES'||nm==='Dreamcast')return;
+ const s=new THREE.Mesh(new THREE.BoxGeometry(.11,.003,.022),mat(0x000000));s.position.set(0,n.userData.h/2+.0015,-.04);n.add(s);});
+function ejsTex(){return(ejs.tex&&ejs.on===active)?ejs.tex:gTex;}
+const EJS_DATA='https://cdn.emulatorjs.org/stable/data/'; // where the emulator files are loaded from
+function ejsPage(core,hash){
+ const js='var DATA='+JSON.stringify(EJS_DATA)+',CORE='+JSON.stringify(core)+',HASH='+JSON.stringify(hash)+';'+
+ "document.addEventListener('securitypolicyviolation',function(e){parent.postMessage('ejs-csp','*');});window.onerror=function(m){parent.postMessage('ejs-err:'+m,'*');};var req=indexedDB.open('emuvr',1);req.onsuccess=function(){var r=req.result.transaction('games','readonly').objectStore('games').get(HASH);r.onsuccess=function(){var g=r.result;if(!g){document.body.textContent='Game not found in the library.';return;}window.EJS_player='#game';window.EJS_core=CORE;window.EJS_gameName=g.title;window.EJS_gameUrl=URL.createObjectURL(new File([g.blob],g.title+'.'+g.ext));window.EJS_pathtodata=DATA;window.EJS_startOnLoaded=true;var s=document.createElement('script');s.onerror=function(){parent.postMessage('ejs-fail','*');};s.src=DATA+'loader.js';document.body.appendChild(s);};};";
+ return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#game{width:100%;height:100%}</style></head><body><div id="game"></div><script>'+js+'<\/script></body></html>';}
+function startEjs(g){stopEjs();ejs.hash=g.hash;ejs.fail='';ejs.ticks=0;
+ gx.fillStyle='#000';gx.fillRect(0,0,256,240);gTex.needsUpdate=true;
+ const f=document.createElement('iframe');f.allow='autoplay; gamepad';f.srcdoc=ejsPage(CORE[g.console],g.hash);
+ f.style.cssText='position:fixed;left:0;top:0;width:640px;height:480px;border:0;opacity:.01;pointer-events:none;z-index:-1';
+ document.body.appendChild(f);ejs.f=f;
+ ejs.timer=setInterval(()=>{ejs.ticks=(ejs.ticks||0)+1;if(ejs.ticks>40&&!ejs.tex&&!ejs.fail){ejs.fail='timeout';$('st').textContent='The emulator is not starting. It may be blocked on this page, or you are offline.';}try{const cv=f.contentDocument.querySelector('canvas');if(!cv||!cv.width||ejs.tex)return;
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=cv.captureStream(60);v.play().catch(()=>{});
+  ejs.v=v;ejs.tex=new THREE.VideoTexture(v);ejs.tex.minFilter=THREE.LinearFilter;}catch(e){}},500);}
+function stopEjs(){ejs.fail='';clearInterval(ejs.timer);if(ejs.f)ejs.f.remove();if(ejs.v)ejs.v.srcObject=null;ejs.hash=null;ejs.f=null;ejs.tex=null;ejs.v=null;ejs.held={};}
+function ejsTarget(){const hh=handhelds.filter(x=>x.userData.powered&&x.userData.cart);
+ const held=hh.find(x=>ctrls.some(c=>c.userData.held===x));if(held)return{n:held,hand:true};
+ if(active&&active.userData.powered&&active.userData.name!=='NES'&&active.userData.cart)return{n:active,hand:false};
+ if(hh.length)return{n:hh[0],hand:true};return null;}
+function syncEjs(){const T=ejsTarget(),n=T?T.n:null,c=n&&n.userData.cart,h=c?c.userData.game.hash:null;
+ if(h!==ejs.hash){if(h)startEjs(c.userData.game);else stopEjs();}
+ ejs.on=n;
+ handhelds.forEach(x=>{const m=x.userData.scr.material,w=(ejs.tex&&n===x)?ejs.tex:null;if(m.map!==w){m.map=w;m.color.set(w?0xffffff:0x1a2418);m.needsUpdate=true;}});
+ if(ejs.tex&&n&&!T.hand&&tvGame&&screen.material.map!==ejs.tex)screen.material.map=ejs.tex;
+ if(ejs.tex&&n)ejsInput(n);}
+function ejsInput(n){try{const gm=ejs.f.contentWindow.EJS_emulator.gameManager;if(!gm||!gm.simulateInput)return;
+ const nm=n.userData.name,map=LR[nm],pad=pads.find(p=>p.userData.name===nm),o=pad?pad.userData.out:{buttons:{},axes:{}},k=emu.keys,want={};
+ for(const lb in map)if(o.buttons[lb])want[map[lb]]=1;
+ const dp=((nm==='Nintendo 64'||nm==='Atari 2600')?o.axes.ls:o.axes.dpad)||[0,0];
+ if(dp[1]<-.5||k.KeyI)want[4]=1;if(dp[1]>.5||k.KeyK)want[5]=1;if(dp[0]<-.5||k.KeyJ)want[6]=1;if(dp[0]>.5||k.KeyL)want[7]=1;
+ if(k.KeyZ)want[0]=1;if(k.KeyX)want[8]=1;if(k.KeyC)want[1]=1;if(k.KeyV)want[9]=1;if(k.Enter)want[3]=1;if(k.Space)want[2]=1;
+ for(let i=0;i<14;i++){const w=!!want[i];if(w!==!!ejs.held[i]){gm.simulateInput(0,i,w?1:0);ejs.held[i]=w;}}}catch(e){}}
+
+// ---------- Settings, sound, TV look, room, remap, downloads, saving ----------
+const aud={master:null,game:null,fx:null,hum:null};
+const CK='emuvr-cfg',WK='emuvr-world';
+const cfg=Object.assign({vm:.8,vf:.6,tb:1,ts:true,tc:true,si:'all',dead:.15,sens:1,wall:0,carpet:0,light:0,map:{}},(()=>{try{return JSON.parse(localStorage.getItem(CK)||'{}');}catch(e){return{};}})());
+let world={};try{world=JSON.parse(localStorage.getItem(WK)||'{}');}catch(e){}
+function saveCfg(){try{localStorage.setItem(CK,JSON.stringify(cfg));}catch(e){}}
+padCfg.dead=cfg.dead;padCfg.sens=cfg.sens;
+// sound
+function applyVol(){if(!aud.master)return;aud.master.gain.value=cfg.vm;aud.fx.gain.value=cfg.vf;}
+function sfx(t){if(!emu.ctx||!aud.fx)return;const c=emu.ctx,n=c.currentTime,o=c.createOscillator(),g=c.createGain();
+ const P={click:[900,.03,'square',.12],power:[300,.3,'sine',.3]}[t]||[600,.05,'sine',.2];
+ o.type=P[2];o.frequency.setValueAtTime(P[0],n);if(t==='power')o.frequency.linearRampToValueAtTime(900,n+P[1]);
+ g.gain.setValueAtTime(P[3],n);g.gain.exponentialRampToValueAtTime(.001,n+P[1]);o.connect(g);g.connect(aud.fx);o.start(n);o.stop(n+P[1]+.02);}
+function humSet(on){if(!emu.ctx||!aud.fx)return;
+ if(on&&!aud.hum){const o=emu.ctx.createOscillator(),g=emu.ctx.createGain();o.type='sawtooth';o.frequency.value=60;g.gain.value=.012;o.connect(g);g.connect(aud.fx);o.start();aud.hum=o;}
+ else if(!on&&aud.hum){aud.hum.stop();aud.hum=null;}}
+// TV look
+const scanC=document.createElement('canvas');scanC.width=2;scanC.height=2;{const x=scanC.getContext('2d');x.fillStyle='rgba(0,0,0,0.35)';x.fillRect(0,1,2,1);}
+const scanT=new THREE.CanvasTexture(scanC);scanT.wrapS=scanT.wrapT=THREE.RepeatWrapping;scanT.repeat.set(1,120);scanT.magFilter=THREE.NearestFilter;scanT.minFilter=THREE.NearestFilter;
+function bent(curved){const g=new THREE.PlaneGeometry(.6,.45,16,12),p=g.attributes.position;
+ for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);p.setZ(i,curved?.02*(1-(x*x)/.09)*(1-(y*y)/.050625):0);}g.computeVertexNormals();return g;}
+const scanM=new THREE.Mesh(bent(true),new THREE.MeshBasicMaterial({map:scanT,transparent:true,depthWrite:false}));
+scanM.position.copy(screen.position);scanM.position.z+=.003;crt.add(scanM);
+function applyTv(){screen.geometry.dispose();screen.geometry=bent(cfg.tc);scanM.geometry.dispose();scanM.geometry=bent(cfg.tc);scanM.visible=!!cfg.ts;screen.material.color.setScalar(cfg.tb);}
+// room
+const WALLS=[['#3b6a78','#4a7d8c','#e8d9a8'],['#7a5a3a','#8a6a46','#f0e0b0'],['#4a4a78','#5a5a8c','#e0e0f0'],['#6a3a5a','#7e4a6e','#f0d8e8']];
+const CARP=['#6b3f3f','#2e4a3a','#2e3a66','#555555'];
+function paintWall(i){const w=WALLS[i]||WALLS[0],g=wallT.image.getContext('2d');g.fillStyle=w[0];g.fillRect(0,0,256,256);
+ for(let x=0;x<256;x+=32){g.fillStyle=w[1];g.fillRect(x,0,16,256);}g.fillStyle=w[2];
+ for(let y=16;y<256;y+=64)for(let x=8;x<256;x+=32){g.beginPath();g.arc(x,y,3,0,7);g.fill();}wallT.needsUpdate=true;sideT.needsUpdate=true;}
+function paintCarpet(i){const g=carpetT.image.getContext('2d');g.fillStyle=CARP[i]||CARP[0];g.fillRect(0,0,128,128);
+ for(let n=0;n<2500;n++){g.fillStyle='rgba(255,255,255,'+(Math.random()*.08)+')';g.fillRect(Math.random()*128,Math.random()*128,2,2);}carpetT.needsUpdate=true;}
+const hemi=scene.children.find(o=>o.isHemisphereLight);
+function applyLight(i){const L=[[.7,.9,.5],[.35,1.2,.3],[.12,1.4,.2]][i]||[.7,.9,.5];if(hemi)hemi.intensity=L[0];lampL.intensity=L[1];moon.intensity=L[2];}
+// remap
+const QK=['a','b','x','y','l','r','zl','zr','select','start','cu','cd','cl','cr'],SRC=['ls','rs','none'];
+const ctlId=c=>c.label||(c.t==='d'?'D-pad':'Stick'),isAx=c=>c.t==='d'||c.t==='s';
+pads.forEach(p=>p.userData.ctl.forEach(c=>{c.defv=isAx(c)?c.src:c.key;const m=(cfg.map[p.userData.name]||{})[ctlId(c)];if(m){if(isAx(c))c.src=m;else c.key=m;}}));
+function buildMap(){const pad=pads.find(p=>p.userData.name===$('rp').value),box=$('rm');box.textContent='';if(!pad)return;
+ pad.userData.ctl.forEach(c=>{const row=document.createElement('div');row.append(ctlId(c)+': ');const sel=document.createElement('select');
+  (isAx(c)?SRC:QK).forEach(k=>sel.add(new Option(k,k)));sel.value=isAx(c)?c.src:c.key;
+  sel.onchange=()=>{if(isAx(c))c.src=sel.value;else c.key=sel.value;const n=pad.userData.name;(cfg.map[n]=cfg.map[n]||{})[ctlId(c)]=sel.value;saveCfg();};row.append(sel);box.append(row);});}
+pads.forEach(p=>$('rp').add(new Option(p.userData.name,p.userData.name)));$('rp').onchange=buildMap;
+$('rr').onclick=()=>{const pad=pads.find(p=>p.userData.name===$('rp').value);if(!pad)return;pad.userData.ctl.forEach(c=>{if(isAx(c))c.src=c.defv;else c.key=c.defv;});delete cfg.map[pad.userData.name];saveCfg();buildMap();};
+addEventListener('gamepadconnected',e=>{$('st').textContent='Gamepad connected: '+e.gamepad.id;});
+// downloads
+const dls=[];
+function renderDl(){const box=$('dlist');box.textContent='';
+ dls.forEach(d=>{const r=document.createElement('div'),sec=Math.max(.1,(performance.now()-d.t0)/1000),pct=d.total?Math.min(100,d.got/d.total*100):0,spd=d.got/sec;
+  r.append((d.name||d.url.split('/').pop()||'game')+' - '+d.state+(d.err?': '+d.err:''));
+  if(d.state==='downloading'){const b=document.createElement('div');b.className='bar';const i=document.createElement('i');i.style.width=pct+'%';b.append(i);r.append(b);
+   const s=document.createElement('div');s.className='note';s.textContent=mb(d.got)+(d.total?' of '+mb(d.total)+' ('+pct.toFixed(0)+'%)':'')+', '+mb(spd)+'/s'+(d.total&&spd>0?', about '+Math.ceil((d.total-d.got)/spd)+' s left':'');r.append(s);
+   const c=document.createElement('button');c.textContent='Cancel';c.onclick=()=>d.ctl.abort();r.append(c);}
+  if(d.state==='failed'||d.state==='cancelled'){const c=document.createElement('button');c.textContent='Retry';c.onclick=()=>startDl(d);r.append(c);}
+  box.append(r);});}
+async function startDl(d){d.state='downloading';d.err='';d.ctl=new AbortController();d.t0=performance.now();d.got=0;d.total=0;renderDl();
+ try{const r=await fetch(d.url,{signal:d.ctl.signal});if(!r.ok)throw new Error('HTTP '+r.status);
+  d.total=+r.headers.get('content-length')||0;const rd=r.body.getReader(),parts=[];
+  for(;;){const x=await rd.read();if(x.done)break;parts.push(x.value);d.got+=x.value.length;renderDl();}
+  if(d.total&&d.got!==d.total)throw new Error('size mismatch');
+  d.state='importing';renderDl();const nm=d.name||decodeURIComponent(d.url.split('?')[0].split('/').pop())||'game';
+  await importFiles([new File(parts,nm)],{source:'Web download: '+d.url,license:d.license||'Confirmed free by user'});d.state='done';}
+ catch(e){d.state=e.name==='AbortError'?'cancelled':'failed';d.err=e.name==='AbortError'?'':(e.message||String(e))+' (the website may not allow this)';}
+ renderDl();}
+$('dg').onclick=()=>{const url=$('du').value.trim();if(!/^https?:\/\//.test(url)){$('st').textContent='Enter a web address starting with https://';return;}
+ if(!$('dc').checked){$('st').textContent='Tick the box to confirm the file is legal to download.';return;}
+ const d={url:url,name:$('dn').value.trim(),license:$('dl').value.trim(),state:'',got:0,total:0,t0:0};dls.push(d);startDl(d);};
+// saving positions
+const keyOf=o=>o.userData.kind==='cart'?'cart:'+o.userData.game.hash:o.userData.kind+':'+o.userData.name;
+function snapOf(o){const u=o.userData,r={p:o.position.toArray(),y:o.rotation.y};if(u.kind==='console')r.slot=u.slot;if(u.kind==='cart'&&u.inConsole)r.inC=u.inConsole.userData.name;return r;}
+function saveWorld(){const w=Object.assign({},world);
+ for(const o of consoles.concat(pads,carts)){if((o.parent===scene&&falling.indexOf(o)<0)||o.userData.inConsole)w[keyOf(o)]=snapOf(o);}
+ world=w;try{localStorage.setItem(WK,JSON.stringify(w));}catch(e){}}
+function restoreObj(o){if(!o)return o;const r=world[keyOf(o)];if(!r)return o;
+ if(o.userData.kind==='cart'&&r.inC){const n=consoles.concat(handhelds).find(c=>c.userData.name===r.inC);if(n&&!n.userData.cart){insertInto(n,o);return o;}}
+ o.position.fromArray(r.p);o.rotation.set(0,r.y||0,0);
+ return o;}
+$('rs').onclick=()=>{try{localStorage.removeItem(WK);}catch(e){}location.reload();};
+$('sb').onclick=()=>{const b=$('sc');b.hidden=!b.hidden;$('sb').textContent=b.hidden?'show':'hide';};
+function num(id,key,fn){const e=$(id);e.value=cfg[key];e.oninput=e.onchange=()=>{cfg[key]=+e.value;saveCfg();if(fn)fn();};}
+function chk(id,key,fn){const e=$(id);e.checked=!!cfg[key];e.onchange=()=>{cfg[key]=e.checked;saveCfg();if(fn)fn();};}
+num('vm','vm',applyVol);num('vf','vf',applyVol);num('tb','tb',applyTv);chk('ts','ts',applyTv);chk('tc','tc',applyTv);
+$('si').value=cfg.si;$('si').onchange=()=>{cfg.si=$('si').value;saveCfg();};
+num('sd','dead',()=>{padCfg.dead=cfg.dead;});num('ss','sens',()=>{padCfg.sens=cfg.sens;});
+num('rw','wall',()=>paintWall(cfg.wall));num('rc','carpet',()=>paintCarpet(cfg.carpet));num('rl','light',()=>applyLight(cfg.light));
+buildMap();applyTv();paintWall(cfg.wall);paintCarpet(cfg.carpet);applyLight(cfg.light);
+pads.forEach(o=>{o.userData.home0=o.position.clone();});consoles.concat(pads).forEach(restoreObj);
+setInterval(saveWorld,3000);addEventListener('beforeunload',saveWorld);
+
+
+// ---------- In-VR settings menu (left Y button; point with the right controller, trigger to press) ----------
+const MW=768,MH=512,mc=document.createElement('canvas');mc.width=MW;mc.height=MH;const mg=mc.getContext('2d'),mt=new THREE.CanvasTexture(mc);
+const menu=new THREE.Mesh(new THREE.PlaneGeometry(.9,.6),new THREE.MeshBasicMaterial({map:mt,transparent:true,depthTest:false}));menu.renderOrder=9;menu.visible=false;scene.add(menu);
+const cursor=new THREE.Mesh(new THREE.SphereGeometry(.008,10,8),new THREE.MeshBasicMaterial({color:0xffffff,depthTest:false}));cursor.renderOrder=10;cursor.visible=false;scene.add(cursor);
+const VT=['Sound','TV','Room','Controls','Help'];let vtab=0,vhover=-1,vreg=[];
+const r2=v=>Math.round(v*100)/100;
+function mSl(label,key,lo,hi,st,fn){return{label:label,val:()=>r2(cfg[key]).toFixed(2),
+ dec:()=>{cfg[key]=r2(Math.max(lo,cfg[key]-st));saveCfg();if(fn)fn();},inc:()=>{cfg[key]=r2(Math.min(hi,cfg[key]+st));saveCfg();if(fn)fn();}};}
+function mTg(label,key,fn){const f=()=>{cfg[key]=!cfg[key];saveCfg();if(fn)fn();};return{label:label,val:()=>cfg[key]?'On':'Off',dec:f,inc:f};}
+function mCy(label,key,names,fn,vals){const list=vals||names.map((x,i)=>i),at=()=>Math.max(0,list.indexOf(cfg[key])),
+ step=d=>{cfg[key]=list[(at()+d+list.length)%list.length];saveCfg();if(fn)fn();};
+ return{label:label,val:()=>names[at()],dec:()=>step(-1),inc:()=>step(1)};}
+function resetPlace(){cables.forEach(cableHome);
+ for(const o of carts.slice()){if(o.userData.inConsole){ejectCart(o);scene.attach(o);}o.position.copy(o.userData.home);o.rotation.set(0,0,0);}
+ for(const o of consoles){unplug(o);o.position.copy(o.userData.home);o.rotation.set(0,o.userData.homeRot||0,0);}
+ for(const o of pads){if(o.userData.home0)o.position.copy(o.userData.home0);o.rotation.set(0,0,0);}}
+function ROWS_ALL(){return[
+ [mSl('Master volume','vm',0,1,.1,applyVol),mSl('Effects volume','vf',0,1,.1,applyVol)],
+ [mSl('Brightness','tb',.4,1.4,.1,applyTv),mTg('Scanlines','ts',applyTv),mTg('Curved glass','tc',applyTv)],
+ [mCy('Wallpaper','wall',['Teal','Brown','Blue','Plum'],()=>paintWall(cfg.wall)),mCy('Carpet','carpet',['Red','Green','Navy','Grey'],()=>paintCarpet(cfg.carpet)),mCy('Lights','light',['Day','Evening','Night'],()=>applyLight(cfg.light))],
+ [mCy('Input','si',['Quest + gamepad','Quest only','Gamepad only'],null,['all','quest','pad']),mSl('Dead zone','dead',0,.5,.05,()=>{padCfg.dead=cfg.dead;}),mSl('Sensitivity','sens',.5,1.5,.1,()=>{padCfg.sens=cfg.sens;}),{label:'Consoles and controllers',btn:'Put them back',act:resetPlace}],
+ [{text:'Y: show or hide this menu.   Grip: grab.'},{text:'Point with the right controller, press the trigger.'},{text:'Right stick forward: teleport.   A / B: height ('+(vrOff>=0?'+':'')+vrOff.toFixed(2)+' m).'},{text:'Remapping and downloads are on the flat page.'},
+  {text:window.__err?'Last error: '+String(window.__err).slice(0,48):'No errors.'},{label:'VR',btn:'Leave VR',act:()=>{const s=renderer.xr.getSession();if(s)s.end();}}]];}
+function mBtn(x,y,w,h,label,fill,color,fn){const hov=vhover===vreg.length;mg.fillStyle=hov?'#ffffff':fill;mg.fillRect(x,y,w,h);
+ mg.fillStyle=hov?'#111':color;mg.font='bold 26px sans-serif';mg.textAlign='center';mg.fillText(label,x+w/2,y+h/2+9);vreg.push({x:x,y:y,w:w,h:h,fn:fn});}
+function drawMenu(){const g=mg;g.clearRect(0,0,MW,MH);g.fillStyle='rgba(20,16,28,0.95)';g.fillRect(0,0,MW,MH);g.strokeStyle='#e8a33d';g.lineWidth=5;g.strokeRect(3,3,MW-6,MH-6);
+ g.font='bold 34px sans-serif';g.fillStyle='#e8a33d';g.textAlign='left';g.fillText('Settings',24,50);vreg=[];const tw=MW/VT.length;
+ VT.forEach((n,i)=>{const sel=i===vtab;mBtn(i*tw+4,66,tw-8,52,n,sel?'#e8a33d':'#2e2838',sel?'#111':'#ffffff',()=>{vtab=i;});});
+ let y=140;
+ for(const r of ROWS_ALL()[vtab]){
+  if(r.text!==undefined){g.font='22px sans-serif';g.fillStyle='#dddddd';g.textAlign='left';g.fillText(r.text,30,y+30);y+=46;continue;}
+  g.font='26px sans-serif';g.fillStyle='#ffffff';g.textAlign='left';g.fillText(r.label,30,y+38);
+  if(r.act){mBtn(470,y,270,56,r.btn,'#3a3448','#ffffff',r.act);}
+  else{mBtn(470,y,64,56,'-','#3a3448','#ffffff',r.dec);g.font='26px sans-serif';g.fillStyle='#ffffff';g.textAlign='center';g.fillText(r.val(),600,y+38);mBtn(666,y,64,56,'+','#3a3448','#ffffff',r.inc);}
+  y+=70;}
+ mt.needsUpdate=true;}
+function toggleMenu(){if(menu.visible){menu.visible=false;cursor.visible=false;return;}
+ camera.getWorldPosition(hw);camera.getWorldDirection(dv);dv.y=0;dv.normalize();
+ menu.position.set(hw.x+dv.x*.9,hw.y-.05,hw.z+dv.z*.9);menu.lookAt(hw.x,menu.position.y,hw.z);menu.visible=true;vhover=-1;drawMenu();}
+const mrc=new THREE.Raycaster();let mtrig=false;
+function menuStep(){if(!menu.visible){cursor.visible=false;return;}
+ const c=ctrls.find(x=>x.userData.hand==='right')||ctrls.find(x=>x.userData.src);if(!c)return;
+ c.getWorldPosition(pv);c.getWorldDirection(dv).negate();mrc.set(pv,dv);const hit=mrc.intersectObject(menu)[0];let h=-1;
+ if(hit&&hit.uv){const px=hit.uv.x*MW,py=(1-hit.uv.y)*MH;h=vreg.findIndex(r=>px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h);cursor.position.copy(hit.point);cursor.visible=true;}else cursor.visible=false;
+ if(h!==vhover){vhover=h;drawMenu();}
+ const s=c.userData.src,pr=!!(s&&s.gamepad&&s.gamepad.buttons[0]&&s.gamepad.buttons[0].pressed);
+ if(pr&&!mtrig&&h>=0){vreg[h].fn();sfx('click');if(s)hap(s);drawMenu();}mtrig=pr;}
+
+addEventListener('message',e=>{const d=e.data;if(typeof d!=='string'||d.indexOf('ejs-')!==0)return;
+ if(d==='ejs-csp'){ejs.fail='csp';$('st').textContent='This page is not allowed to load the emulator (a security rule of the page it is shown in). Open the version on your own https website.';}
+ else if(d==='ejs-fail'){ejs.fail='load';$('st').textContent='The emulator files could not be loaded. Check your internet connection and try again.';}
+ else if(d.indexOf('ejs-err:')===0){$('st').textContent='Emulator error: '+d.slice(8,140);}});
+
+// ---------- CRT static ----------
+let frame=0;
+function drawScreen(){if(tvMsg){tvPaint();return;}const im=sg.createImageData(128,96),d=im.data;
+ for(let i=0;i<d.length;i+=4){const v=Math.random()*200|0;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255;}
+ sg.putImageData(im,0,0);sg.fillStyle='#0004';for(let y=0;y<96;y+=2)sg.fillRect(0,y,128,1);scTex.needsUpdate=true;}
+
+// ---------- VR button ----------
+const btn=document.getElementById('vr');
+function vrMsg(e){const n=e&&e.name,m=(e&&e.message)||String(e);
+ if(addrProblem())return addrProblem()+(location.protocol==='https:'?'':HOME);
+ if(n==='SecurityError'||n==='NotAllowedError')return 'VR was blocked. Open this page on its own https address in the Quest Browser, not inside another page. ('+m+')';
+ return 'VR failed: '+m+(/support/i.test(m)?'  Try: close the Quest Browser completely, reopen it, and use the Enter VR button again.':'');}
+async function startVR(){const errs=[];let s=null,sec=null;
+ for(const opt of [{optionalFeatures:['local-floor']},{optionalFeatures:['local-floor','bounded-floor']},{}]){
+  try{s=await navigator.xr.requestSession('immersive-vr',opt);break;}
+  catch(e){errs.push(((e&&e.name)||'Error')+': '+((e&&e.message)||e));if(e&&(e.name==='SecurityError'||e.name==='NotAllowedError')){sec=e;break;}}}
+ if(!s){if(sec)throw sec;throw new Error('step 1 (asking the headset for a VR session) failed - '+errs.join(' | '));}
+ try{await renderer.xr.setSession(s);}
+ catch(e){try{await s.end();}catch(x){}throw new Error('step 2 (setting up the graphics) failed - '+((e&&e.name)||'Error')+': '+((e&&e.message)||e));}
+ if(renderer.xr.setFoveation)renderer.xr.setFoveation(1);camera.position.y=0;
+ s.addEventListener('end',()=>{camera.position.set(0,eye,0);camera.quaternion.set(0,0,0,1);rig.position.y=0;vrOff=0;});}
+function ownTabButton(){if(window.self!==window.top){const ob=document.createElement('button');ob.textContent='Open in its own tab';ob.onclick=()=>window.open(location.protocol==='https:'?location.href:HOME,'_blank');btn.after(ob);}}
+if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
+ if(!ok){btn.textContent=window.self!==window.top?'VR is blocked in this embedded view.':'VR is not available on this device or browser';ownTabButton();return;}
+ btn.disabled=false;btn.textContent='Enter VR';
+ btn.onclick=async()=>{btn.textContent='Starting VR...';try{await startVR();btn.textContent='Enter VR';}catch(e){btn.textContent=vrMsg(e);reportErr(e);}};
+}).catch(e=>{btn.textContent=vrMsg(e);ownTabButton();});}
+else{btn.textContent=window.isSecureContext?'VR not supported in this browser':'VR needs a secure (https) web address';ownTabButton();}
+
+// ---------- VR check ----------
+if(addrProblem()){const el=document.getElementById('err');el.style.display='block';el.textContent=addrProblem();if(location.protocol==='about:'||location.protocol==='blob:'||location.protocol==='data:'){const a=document.createElement('a');a.href=HOME;a.target='_blank';a.textContent=HOME;a.style.color='#fff';el.append(a);}}
+(async()=>{const d=document.getElementById('diag'),ua=(navigator.userAgent.match(/(OculusBrowser|Wolvic|Chrome|Firefox)\/[\d.]+/g)||[]).join(' ');
+ let vr='no WebXR',ar='no WebXR';
+ if(navigator.xr){try{vr=await navigator.xr.isSessionSupported('immersive-vr');}catch(e){vr='error '+e.name;}try{ar=await navigator.xr.isSessionSupported('immersive-ar');}catch(e){ar='error '+e.name;}}
+ d.textContent='VR check: address type='+location.protocol.replace(':','')+(location.protocol==='https:'||location.hostname==='localhost'?' (ok)':' (VR will NOT work from this kind of address)')+', inside another page='+(window.self!==window.top?'YES':'no')+', VR supported='+vr+', '+ua;})();
+document.getElementById('vt').onclick=async()=>{const o=document.getElementById('vt2');o.textContent='Testing...';
+ if(!navigator.xr){o.textContent='Plain VR test failed: this browser has no WebXR.';return;}
+ try{const s=await navigator.xr.requestSession('immersive-vr');await s.end();o.textContent='Plain VR test: OK. The headset accepts VR. If Enter VR still fails, the problem is in the page.';}
+ catch(e){o.textContent='Plain VR test failed: '+e.name+': '+e.message;}};
+
+// ---------- desktop controls ----------
+const keys={};let yaw=0,pitch=0,drag=false;
+addEventListener('keydown',e=>keys[e.code]=1);addEventListener('keyup',e=>keys[e.code]=0);
+renderer.domElement.onpointerdown=()=>drag=true;addEventListener('pointerup',()=>drag=false);
+addEventListener('pointermove',e=>{if(drag){yaw-=e.movementX*.004;pitch=Math.max(-1.2,Math.min(1.2,pitch-e.movementY*.004));}});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+
+// ---------- loop ----------
+const clock=new THREE.Clock(),v=new THREE.Vector3();let snap=false;
+function clamp(){rig.position.x=Math.max(-W/2+.3,Math.min(W/2-.3,rig.position.x));rig.position.z=Math.max(-D/2+.3,Math.min(D/2-.3,rig.position.z));}
+function move(f,s,dt,yawRef){v.set(s,0,-f).applyAxisAngle(new THREE.Vector3(0,1,0),yawRef).multiplyScalar(1.6*dt);rig.position.add(v);clamp();}
+renderer.setAnimationLoop(()=>{try{loopStep();}catch(e){if(!loopErr){loopErr=1;reportErr(e);}}renderer.render(scene,camera);});
+let loopErr=0;
+function loopStep(){const dt=Math.min(clock.getDelta(),.1);
+ const sess=renderer.xr.getSession();
+ if(sess){for(const src of sess.inputSources){const a=src.gamepad&&src.gamepad.axes;if(!a||a.length<4)continue;
+   if(src.handedness==='left'&&!padHeld()){const e=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');
+     move(-a[3],a[2],dt,e.y+rig.rotation.y);}
+   if(src.handedness==='right'&&!padHeld()){if(Math.abs(a[2])>.7&&!snap){rig.rotation.y-=Math.sign(a[2])*Math.PI/6;snap=true;}else if(Math.abs(a[2])<.3)snap=false;}}try{xrExtra(sess,dt);}catch(e){softErr(e);}try{padStep(sess);}catch(e){softErr(e);}}
+ else{rig.rotation.y=yaw;camera.rotation.x=pitch;
+  const f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+  if(f||s)move(f,s,dt,yaw);}
+ if(!renderer.xr.getSession()){try{padStep(null);}catch(e){softErr(e);}}
+ try{falls(dt);}catch(e){softErr(e);}
+ try{cableStep();}catch(e){softErr(e);}
+ try{tvStep(dt);}catch(e){softErr(e);}
+ try{if(++frame%4===0)drawScreen();}catch(e){softErr(e);}
+}
+</script></body></html>
